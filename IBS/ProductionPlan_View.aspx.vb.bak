@@ -1,0 +1,2426 @@
+﻿Imports ClsMaxfoss
+Imports System.Data
+Imports System.Data.SqlClient
+Imports System.IO
+Imports System.Web.DynamicData
+Imports System.Web.Services.Description
+Imports CrystalDecisions.Shared.Json
+
+Public Class ProductionPlan_View
+    Inherits System.Web.UI.Page
+
+    Dim strErrorMessage As String
+    Dim TotalPage As Integer
+    Dim editRow As Integer = - 1
+
+    Sub GetDataSearch()
+        Try
+            Dim cProductionPlan As New ClsMasterProduction
+            cProductionPlan.SearchTermPlan = " AND a.isActive = 1 and a.Fk_CreatorUser = " & Session("UserPk")
+            cProductionPlan.CurrentPagePlan = ViewState("CurrentPage")
+            cProductionPlan.strSearch1Plan = ViewState("Search1")
+            cProductionPlan.strSearch2Plan = ViewState("Search2")
+            cProductionPlan.strSearch3Plan = ViewState("Search3")
+            cProductionPlan.strSearch4Plan = ViewState("Search4")
+            cProductionPlan.strSearch5Plan = ViewState("Search5")
+            cProductionPlan.strSearch6Plan = ViewState("Search6")
+            cProductionPlan.OrderTermPlan = ViewState("SortColumn") & " " & ViewState("SortDirection")
+            Dim dsData As New DataSet
+            If cProductionPlan.RetrieveProductionPlanSearch(dsData, strErrorMessage) Then
+                Dim dvData As DataView = dsData.Tables(0).DefaultView
+                gvData.DataSource = dvData
+                gvData.DataBind()
+
+                TotalPage = Math.Ceiling(dsData.Tables(1).Rows(0).Item("TotalRow")/10)
+                ViewState("TotalPage") = TotalPage
+                lblTotalPage.Text = " of " & TotalPage
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            Throw
+        End Try
+    End Sub
+
+    Sub GetData()
+        Try
+            Dim prodPlanSearch As New ProductionPlanSearchCriteria
+            With prodPlanSearch
+                .CurrentPage = ViewState("CurrentPage")
+                .FkCreatorUserId = Session("UserPk")
+                .SortColumn = ViewState("SortColumn")
+                .SortOrder = ViewState("SortDirection")
+            End With
+
+            Dim prodPlanRepo As New ProductionPlanRepository
+            Dim prodPlanList As List(Of ProductionPlanModel) = prodPlanRepo.GetProductionPlan(prodPlanSearch,
+                                                                                              strErrorMessage)
+
+            If prodPlanList.Count > 0 Then
+                gvData.DataSource = prodPlanList
+                gvData.DataBind()
+
+                TotalPage = Math.Ceiling(prodPlanList(0).TotalRows/50)
+                ViewState("TotalPage") = TotalPage
+                lblTotalPage.Text = " of " & TotalPage
+
+            Else
+                Dim empProdPlanModel As New ProductionPlanModel
+                prodPlanList.Add(empProdPlanModel)
+
+                gvData.DataSource = prodPlanList
+                gvData.DataBind()
+                gvData.Rows(0).Visible = False
+            End If
+
+            'UpdatePanel3.Update()
+        Catch ex As Exception
+            ApplicationLogger.Error("ProductionPlan_View.GetData", ex)
+            Throw
+        End Try
+    End Sub
+
+    Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
+        Try
+            Dim cProductionPlan As New ClsMasterProduction
+            Dim dsdata1 As New DataSet
+            If Not Session("Menu") Is Nothing Then
+                Dim dsData As DataSet = Session("Menu")
+
+                For Each Row In _
+                    dsData.Tables(0).Select(
+                        "Link_Menu = '" & Path.GetFileName(Request.PhysicalPath).Split("_")(0) & "_View.aspx'")
+                    If Not Row.Item("isView_GroupAccess") Then
+                        Response.Redirect("home.aspx")
+                    Else
+                        If Not Page.IsPostBack Then
+
+                            cProductionPlan.PICByPlan = Session("UserPK")
+                            cProductionPlan.PICDatePlan = Date.Now
+                            cProductionPlan.PagePlan = Path.GetFileName(Request.PhysicalPath).Split("_")(0) &
+                                                       "_View.aspx"
+                            cProductionPlan.DescriptionPlan = "Accessing Page " & Path.GetFileName(Request.PhysicalPath)
+                            If Not cProductionPlan.CreateAccessTrailProductionPlan(strErrorMessage) Then
+                                Throw New Exception(strErrorMessage)
+                            End If
+
+                            'If Not Row.Item("isAdd_GroupAccess") Then btnNew.Visible = False
+                            If Not Row.Item("isEdit_GroupAccess") Then gvData.Columns(13).Visible = False
+                            If Not Row.Item("isDelete_GroupAccess") Then gvData.Columns(14).Visible = False
+                        End If
+                    End If
+                Next
+            Else
+                Response.Redirect("default.aspx")
+            End If
+
+            If Not Page.IsPostBack Then
+                ViewState("CurrentPage") = 1
+                txtCurrentPage.Text = "1"
+                ViewState("SortColumn") = "ProductionPlanDate"
+                ViewState("SortDirection") = "DESC"
+                GetData()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+
+#Region "Paging Grid"
+
+    Protected Sub btnFirst_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnFirst.Click
+        Try
+            ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnPrevious_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnPrevious.Click
+        Try
+            ViewState("CurrentPage") = ViewState("CurrentPage") - 1
+            If ViewState("CurrentPage") < 1 Then ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnNext_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnNext.Click
+        Try
+            ViewState("CurrentPage") = ViewState("CurrentPage") + 1
+            If ViewState("CurrentPage") > ViewState("TotalPage") Then ViewState("CurrentPage") = ViewState("TotalPage")
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnLast_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnLast.Click
+        Try
+            ViewState("CurrentPage") = ViewState("TotalPage")
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnGo_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnGo.Click
+        Try
+            If Not IsNumeric(txtCurrentPage.Text) Then
+                Throw New Exception("Page Number Must Be Numeric Only")
+            End If
+
+            ViewState("CurrentPage") = txtCurrentPage.Text
+            If ViewState("CurrentPage") > ViewState("TotalPage") Then ViewState("CurrentPage") = ViewState("TotalPage")
+            If ViewState("CurrentPage") < 1 Then ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+
+#Region "Search Action"
+
+    'Protected Sub btnNew_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnNew.Click
+    '    Response.Redirect("ProductionPlan_Add.aspx")
+    'End Sub
+
+    Protected Sub btnClear_Click(sender As Object, e As EventArgs) Handles btnClear.Click
+        txtIDSearch.Text = ""
+        'txtBranchSearch.Text = ""
+        txtStartDateSearch.Text = ""
+        txtEndDateSearch.Text = ""
+        'hfWorkOrderCode.Value = ""
+        'txtWorkOrderCode.Text = ""
+        'txtitem.Text = ""
+        ViewState("Search1") = ""
+        ViewState("Search2") = ""
+        ViewState("Search3") = ""
+        ViewState("Search4") = ""
+        ViewState("Search5") = ""
+        ViewState("Search6") = ""
+        GetData()
+    End Sub
+
+    Protected Sub btnSearch_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnSearch.Click
+        Try
+            ViewState("Search1") = txtIDSearch.Text
+            'ViewState("Search2") = txtBranchSearch.Text
+            ViewState("Search3") = txtStartDateSearch.Text
+            ViewState("Search4") = txtEndDateSearch.Text
+            'ViewState("Search5") = txtWorkOrderCode.Text
+            'ViewState("Search6") = txtitem.Text
+            ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            gvData.PageIndex = 0
+            GetDataSearch()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+
+#Region "Main Gridview Action"
+
+    Protected Sub gvData_RowDataBound(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewRowEventArgs) _
+        Handles gvData.RowDataBound
+        Try
+            If e.Row.RowType = DataControlRowType.DataRow Then
+                If e.Row.Cells(12).Text = "Done" Then
+                    e.Row.Cells(14).Enabled = False
+                End If
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        Finally
+
+        End Try
+    End Sub
+
+    Protected Sub gvData_SelectedIndexChanging(ByVal sender As Object,
+                                               ByVal e As System.Web.UI.WebControls.GridViewSelectEventArgs) _
+        Handles gvData.SelectedIndexChanging
+        Try
+            gvData.SelectedIndex = e.NewSelectedIndex
+            Session("ProductionPlanDetail.Pk") = ""
+            Session("ProductionPlanDetail.Pk") = gvData.SelectedDataKey.Item(0)
+
+            'Response.Redirect("ProductionPlan_Detail.aspx")
+            Response.Redirect("underConstraction.aspx")
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_Sorting(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewSortEventArgs) _
+        Handles gvData.Sorting
+        Try
+            If String.Compare(ViewState("SortColumn"), e.SortExpression) = 0 Then
+                If ViewState("SortDirection") = "ASC" Then ViewState("SortDirection") = "DESC" Else _
+                    ViewState("SortDirection") = "ASC"
+            End If
+            ViewState("SortColumn") = e.SortExpression
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_RowEditing(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewEditEventArgs) _
+        Handles gvData.RowEditing
+        Try
+'            gvData.SelectedIndex = e.NewEditIndex
+'            GetData()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_PageIndexChanging(ByVal sender As Object,
+                                           ByVal e As System.Web.UI.WebControls.GridViewPageEventArgs) _
+        Handles gvData.PageIndexChanging
+        Try
+            gvData.PageIndex = e.NewPageIndex
+            If _
+                ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing And ViewState("Search3") Is Nothing And
+                ViewState("Search4") Is Nothing And ViewState("Search5") Is Nothing And ViewState("Search6") Is Nothing _
+                Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_RowDeleting(ByVal sender As Object,
+                                     ByVal e As System.Web.UI.WebControls.GridViewDeleteEventArgs) _
+        Handles gvData.RowDeleting
+        Try
+            gvData.SelectedIndex = e.RowIndex
+            Session("ProductionPlanDelete.Pk") = ""
+            Session("ProductionPlanDelete.Pk") = gvData.SelectedDataKey.Item(0)
+
+            Response.Redirect("ProductionPlan_Delete.aspx")
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Private Sub gvData_RowCreated(sender As Object, e As GridViewRowEventArgs) Handles gvData.RowCreated
+        Try
+            If (e.Row.RowType = DataControlRowType.Header) Then
+                Dim headerGrid As GridView = CType(sender, GridView)
+                Dim headerGridRow As GridViewRow = New GridViewRow(0, 0, DataControlRowType.Header,
+                                                                   DataControlRowState.Insert)
+                Dim headerCell As TableCell = New TableCell()
+
+                headerCell = New TableCell()
+                headerCell.ColumnSpan = 5
+                headerGridRow.Cells.Add(headerCell)
+
+                headerCell = New TableCell()
+                headerCell.Text = "Material"
+                headerCell.ColumnSpan = 3
+                headerGridRow.Cells.Add(headerCell)
+
+                headerCell = New TableCell()
+                headerCell.ColumnSpan = 2
+                headerGridRow.Cells.Add(headerCell)
+
+                headerCell = New TableCell()
+                headerCell.Text = "Tooling"
+                headerCell.ColumnSpan = 2
+                headerGridRow.Cells.Add(headerCell)
+
+                headerCell = New TableCell()
+                headerCell.ColumnSpan = 12
+                headerGridRow.Cells.Add(headerCell)
+
+
+                gvData.Controls(0).Controls.AddAt(0, headerGridRow)
+
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_OnRowCommand(sender As Object, e As GridViewCommandEventArgs)
+        Try
+            If e.CommandName = "SOCodeAdd" Then
+                Session("PopSalesOrderPPIC.SortColumn") = "DeliveryDate"
+                Session("PopSalesOrderPPIC.SortDirection") = "ASC"
+
+                Dim ddlProcessAdd As DropDownList = gvData.FooterRow.FindControl("ddlProcessAdd")
+                Session("gvData.ddlProcessAdd") = ddlProcessAdd.SelectedValue
+
+                BindSOCodePPICData(Session("PopSalesOrderPPIC.SortColumn"), Session("PopSalesOrderPPIC.SortDirection"),
+                                   "")
+
+                updPnlSOCode.Update()
+                mpeSOCode.Show()
+                'Dim txtSOCodeInput As TextBox = gvData.FooterRow.FindControl(e.CommandArgument)
+                'txtSOCodeInput.Text = "SOC0001"
+            ElseIf e.CommandName = "ChamberAdd" Then
+                Session("PopChamber.CurrentPage") = 1
+                Session("PopChamber.SortColumn") = "ChamberCode"
+                Session("PopChamber.SortDirection") = "ASC"
+
+                GetChamberData()
+
+                updChamber.Update()
+                mpeChamber.Show()
+            elseif e.CommandName = "ChamberEdit" Then
+                Session("PopChamber.CurrentPage") = 1
+                Session("PopChamber.SortColumn") = "ChamberCode"
+                Session("PopChamber.SortDirection") = "ASC"
+                HfChamberSource.Value = "ChamberEdit|" & e.CommandArgument
+
+                GetChamberData()
+
+                updChamber.Update()
+                mpeChamber.Show()
+            ElseIf e.CommandName = "MCAdd" Then
+                'Check Chamber pastikan terisi
+                Dim hfChamberId As HiddenField = gvData.FooterRow.FindControl("hfChamberId")
+                If (hfChamberId.Value = String.Empty) Then
+                    Throw New Exception("Please select S. Chamber first")
+                End If
+
+                Dim machineSearchModel As New MsMachineSearchCriteriaModel
+                With machineSearchModel
+                    .FkChamberId = hfChamberId.Value
+                    .SortOrder = "ASC"
+                    .SortColumn = "MachineCode"
+                    .SearchTerm = ""
+                End With
+
+                GetMachineData(machineSearchModel)
+
+                updPanelMachineCode.Update()
+                mpeMachineCode.Show()
+            ElseIf e.CommandName = "Male Tooling"
+                Dim maleToolSearchModel As New MsToolingSearchCriteriaModel
+                With maleToolSearchModel
+                    .ToolingType = EToolType.Male
+                    .SearchTerm = ""
+                    .SortOrder = "ASC"
+                    .SortColumn = "ToolingCode"
+                End With
+
+                GetToolingDataList(maleToolSearchModel)
+
+                ltrlToolingMode.Text = e.CommandName
+                updTooling.Update()
+                mpeTooling.Show()
+
+            elseif e.CommandName = "MaleToolingEdit"
+                Dim maleToolSearchModel As New MsToolingSearchCriteriaModel
+                With maleToolSearchModel
+                    .ToolingType = EToolType.Male
+                    .SearchTerm = ""
+                    .SortOrder = "ASC"
+                    .SortColumn = "ToolingCode"
+                End With
+
+                GetToolingDataList(maleToolSearchModel)
+
+                ltrlToolingMode.Text = "Male Tooling"
+
+                HfToolingMode.Value = e.CommandName & "|" & e.CommandArgument
+                updTooling.Update()
+                mpeTooling.Show()
+
+            ElseIf e.CommandName = "Female Tooling"
+                Dim femaleToolSearchModel As New MsToolingSearchCriteriaModel
+                With femaleToolSearchModel
+                    .ToolingType = EToolType.Female
+                    .SearchTerm = ""
+                    .SortOrder = "ASC"
+                    .SortColumn = "ToolingCode"
+                End With
+
+                GetToolingDataList(femaleToolSearchModel)
+
+                ltrlToolingMode.Text = e.CommandName
+                updTooling.Update()
+                mpeTooling.Show()
+
+            elseif e.CommandName = "FemaleToolingEdit"
+                Dim femaleToolSearchModel As New MsToolingSearchCriteriaModel
+                With femaleToolSearchModel
+                    .ToolingType = EToolType.Female
+                    .SearchTerm = ""
+                    .SortOrder = "ASC"
+                    .SortColumn = "ToolingCode"
+                End With
+
+                GetToolingDataList(femaleToolSearchModel)
+
+                ltrlToolingMode.Text = "Female Tooling"
+                HfToolingMode.Value = e.CommandName & "|" & e.CommandArgument
+                updTooling.Update()
+                mpeTooling.Show()
+
+            ElseIf e.CommandName = "AddProductionPlan" Then
+                Dim grvData As GridViewRow = gvData.FooterRow
+                AddNewProductionPlan(grvData)
+            ElseIf e.CommandName = "Edit" Then
+                editRow = cint(e.CommandArgument)
+                SwitchGvProdPlanMode(true)
+            elseif e.CommandName = "CancelProductionPlan" then
+                editRow = cint(e.CommandArgument)
+                SwitchGvProdPlanMode(false)
+            elseif e.CommandName = "UpdateProductionPlan" then
+                editRow = cint(e.CommandArgument)
+
+                UpdateProductionPlanData()
+                SwitchGvProdPlanMode(false)
+            End If
+        Catch ex As Exception
+            ApplicationLogger.Error("gvData_OnRowCommand", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Private Sub UpdateProductionPlanData()
+        dim grvDataEdit as GridViewRow = gvData.Rows(editRow)
+        dim pkId as long = CType(CType(grvDataEdit.FindControl("lblPkTrProductionPlanId"), Label).Text, long)
+
+        Try
+#region "Get All Control(s)"
+
+            'Production Process
+            dim lblProcess as label = grvDataEdit.FindControl("lblProcess")
+
+            'Material Code
+            dim txtCodeEdit as textbox = grvDataedit.FindControl("txtCodeEdit")
+
+            'Tooling Male
+            dim hfToolingIdMaleEdit as HiddenField = grvDataEdit.FindControl("hfToolingIdMaleEdit")
+
+            'Tooling Female
+            dim hfToolingIdFemaleEdit as HiddenField = grvDataEdit.FindControl("hfToolingIdFemaleEdit")
+
+            'S Chamber
+            dim hfChamberIdEdit as HiddenField = grvDataEdit.FindControl("hfChamberIdEdit")
+
+            'M/C
+            dim txtMcEdit as TextBox = grvDataEdit.FindControl("txtMcEdit")
+            dim hfMCIdEdit as HiddenField = grvDataEdit.FindControl("hfMCIdEdit")
+
+            'CAV
+            dim txtCavEdit as TextBox = grvDataEdit.FindControl("txtCavEdit")
+
+            'CT
+            dim txtCtEdit as textbox = grvDataEdit.FindControl("txtCtEdit")
+
+            'Start Date
+            dim txtStartDateEdit as textbox = grvDataEdit.FindControl("txtStartDateEdit")
+
+            'Start Time
+            dim txtStartTimeEdit as TextBox = grvDataEdit.FindControl("txtStartTimeEdit")
+
+            dim startDate as DateTime = ctype(txtStartDateEdit.Text, DateTime)
+            dim startTime as DateTime = ctype(txtStartTimeEdit.Text, DateTime)
+            dim _
+                prodPlanStartTime as _
+                    new DateTime(startDate.Year, startDate.Month, startDate.Day, startTime.Hour, startTime.Minute,
+                                 startTime.Second)
+
+            'Finish Date
+            dim txtFinishDateEdit as TextBox = grvDataEdit.FindControl("txtFinishDateEdit")
+
+            'Finish Time
+            dim txtFinishTimeEdit as TextBox = grvDataEdit.FindControl("txtFinishTimeEdit")
+
+            dim finishDate as DateTime = ctype(txtFinishDateEdit.Text, DateTime)
+            dim finishTime as DateTime = ctype(txtFinishTimeEdit.Text, DateTime)
+            dim _
+                prodPlanFinishTime as _
+                    new DateTime(finishDate.Year, finishDate.Month, finishDate.Day, finishTime.Hour, finishTime.Minute,
+                                 finishTime.Second)
+
+            'Total Time
+            dim txtTotalTimeEdit as TextBox = grvDataEdit.FindControl("txtTotalTimeEdit")
+
+            'Delivery Date
+            dim txtDeliveryDateEdit as textbox = grvDataedit.findcontrol("txtDeliveryDateEdit")
+
+            'Remark
+            dim txtRemarkEdit as TextBox = grvDataEdit.FindControl("txtRemarkEdit")
+
+#end region
+
+#region "Save Mechanism"
+
+            If Not String.IsNullOrEmpty(strErrorMessage) Then
+                Throw New Exception(strErrorMessage)
+            End If
+
+            If Not lblProcess.Text = "P4" Then
+                If hfToolingIdMaleEdit.Value = String.Empty Then
+                    strErrorMessage += "Tooling Male Must Be Selected.<br />"
+                End If
+            End If
+
+            If Not lblProcess.Text = "P4" Then
+                If hfChamberIdEdit.Value = 0 Then
+                    strErrorMessage += "Chamber Must Be Selected.<br />"
+                End If
+            End If
+
+            'If hfMachine.Value = 0 Then
+            '    strErrorMessage += "Machine Must Be Selected.<br />"
+            'End If
+
+            If CDate(txtStartDateEdit.Text) > CDate(txtDeliveryDateEdit.Text) Then
+                strErrorMessage += "Production Plan Start Date Cannot be greater than Delivery Date.<br />"
+            End If
+
+            If CDate(txtFinishTimeEdit.Text) > CDate(txtDeliveryDateEdit.Text) Then
+                strErrorMessage += "Production Plan End Date Cannot be greater than Delivery Date.<br />"
+            End If
+
+            'Validasi Quantity P1
+            'If prodPlanProcess = "P1" Then
+            '    If CInt(lblQuantityMaxSO.Text) < CInt(txtQuantity.Text) Then
+            '        strErrorMessage += "Quantity must not be greater than the Maximum SO Quantity.<br />"
+            '    End If
+            'End If
+
+            If Not String.IsNullOrEmpty(strErrorMessage) Then
+                Throw New Exception(strErrorMessage)
+            End If
+
+'            dim trProdPlanModel as ProductionPlanModel = new ProductionPlanRepository().GetProductionPlanModelById(pkId)
+            Dim trProdPlan As TrProductionPlan = new ProductionPlanRepository().GetProductionPlanById(pkId)
+            With trProdPlan
+                If txtCodeEdit.Text = "" Then
+                    .Fk_MsMaterial = 0
+                Else
+                    .Fk_MsMaterial = MaterialRepository.GetMaterialIdByMaterialCode(txtCodeEdit.Text)
+                End If
+                .Stock = 0
+
+                .Fk_MsMaleTooling = ToolingRepository.GetToolingIdByToolingName(hfToolingIdMaleEdit.Value)
+                .Fk_MsFemaleTooling = ToolingRepository.GetToolingIdByToolingName(hfToolingIdFemaleEdit.Value)
+
+                .Fk_MsSteamChamber = CType(hfChamberIdEdit.Value, Long)
+                .Fk_MsMachine = If(txtMcEdit.Text = "", 0, hfMCIdEdit.Value)
+                .Cavity = If(txtCavEdit.Text = "", 0, txtCavEdit.Text)
+                .CycleTime = If(txtCtEdit.Text = "", 0, txtCtEdit.Text)
+                .ProdPlanStartDateTime = prodPlanStartTime
+                .ProdPlanFinishDateTime = prodPlanFinishTime
+                .TotalTime = FormatNumber(CInt(txtTotalTimeEdit.Text), 2)
+                .DeliveryDate = CDate(txtDeliveryDateEdit.Text)
+                .Remarks = txtRemarkEdit.Text
+
+                .LastEditorDate = datetime.Now
+                .Fk_EditorUser = Session("UserPK")
+            End With
+
+            If (ProductionPlanRepository.UpdateProductionPlan(trProdPlan, strErrorMessage)) Then
+                Dim cAuditTrail As New ClsMasterProduction
+                cAuditTrail.TypePlan = "Edit"
+                cAuditTrail.PICByPlan = Session("UserPK")
+                cAuditTrail.PICDatePlan = Date.Now
+                cAuditTrail.PagePlan = Path.GetFileName(Request.PhysicalPath).Split("_")(0) & "_Edit.aspx"
+                cAuditTrail.DescriptionPlan = "Edit Page " & Path.GetFileName(Request.PhysicalPath).Split("_")(0) &
+                                              " With Reference Code " & trProdPlan.ProductionPlanCode
+                If Not cAuditTrail.CreateActionTrailProductionPlan(strErrorMessage) Then
+                    Throw New Exception(strErrorMessage)
+                End If
+                Response.Redirect("ProductionPlan_View.aspx")
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+#end Region
+
+        Catch ex As Exception
+            ApplicationLogger.Error("Update Production Plan", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Private Sub SwitchGvProdPlanMode(isEditMode as Boolean)
+
+        dim grvDataEdit as GridViewRow = gvData.Rows(editRow)
+
+        'Production Process
+        dim lblProcess as label = grvDataEdit.FindControl("lblProcess")
+
+        'Command Button
+        dim lnkBtnEdit as LinkButton = grvDataEdit.FindControl("lnkBtnEdit")
+        dim lnkBtnUpdate as LinkButton = grvDataEdit.FindControl("lnkBtnUpdate")
+        dim lnkBtnCancel as LinkButton = grvDataEdit.FindControl("lnkBtnCancel")
+        lnkBtnEdit.Visible = not isEditMode
+        lnkBtnUpdate.Visible = isEditMode
+        lnkBtnCancel.Visible = isEditMode
+
+        'Material Code
+        dim lblCode as Label = grvDataEdit.FindControl("lblCode")
+        dim tblEditCode as HtmlTable = grvDataEdit.FindControl("tblEditCode")
+        dim txtCodeEdit as textbox = grvDataedit.FindControl("txtCodeEdit")
+        dim btnCodeEdit as Button = grvDataEdit.FindControl("btnCodeEdit")
+
+        lblCode.Visible = not isEditMode
+        tblEditCode.Visible = isEditMode
+
+        'Material Name
+        dim lblName as Label = grvDataEdit.FindControl("lblName")
+        dim lblNameEdit as label = grvDataEdit.FindControl("lblNameEdit")
+        lblName.Visible = not isEditMode
+        lblNameEdit.visible = isEditMode
+
+        'Material Grade
+        dim lblGrade as label = grvDataEdit.FindControl("lblGrade")
+        dim lblGradeEdit as label = grvDataEdit.FindControl("lblGradeEdit")
+        lblGrade.Visible = not isEditMode
+        lblGradeEdit.Visible = isEditMode
+
+        'QTY
+        dim lblQty as label = grvDataEdit.FindControl("lblQty")
+        dim txtQtyEdit as textbox = grvDataEdit.FindControl("txtQtyEdit")
+        lblQty.Visible = not isEditMode
+        txtQtyEdit.visible = isEditMode
+
+        'Unit
+        dim lblUnit as label = grvDataEdit.FindControl("lblUnit")
+        dim tblUnit as HtmlTable = grvDataEdit.FindControl("tblUnit")
+        dim txtUnitEdit as TextBox = grvDataEdit.FindControl("txtUnitEdit")
+        dim btnUnitEdit as Button = grvDataEdit.FindControl("btnUnitEdit")
+        lblUnit.Visible = not isEditMode
+        tblUnit.Visible = isEditMode
+
+        'Tooling Male
+        dim lblMale as label = grvDataEdit.FindControl("lblMale")
+        dim tblToolingMale as HtmlTable = grvDataEdit.FindControl("tblToolingMale")
+        lblMale.Visible = not isEditMode
+        tblToolingMale.Visible = isEditMode
+
+        'Tooling Female
+        dim lblFemale as label = grvDataEdit.FindControl("lblFemale")
+        dim tblToolingFemale as HtmlTable = grvDataEdit.FindControl("tblToolingFemale")
+        lblFemale.Visible = not isEditMode
+        tblToolingFemale.Visible = isEditMode
+
+        'S Chamber
+        dim lblSChamber as label = grvDataEdit.FindControl("lblSChamber")
+        dim tblSChamber as HtmlTable = grvDataEdit.findControl("tblSChamber")
+        lblSChamber.Visible = not isEditMode
+        tblSChamber.Visible = isEditMode
+
+        'M/C
+        dim lblMc as label = grvDataEdit.FindControl("lblMc")
+        dim tblMC as HtmlTable = grvDataEdit.FindControl("tblMC")
+        lblMc.Visible = not isEditMode
+        tblMC.Visible = isEditMode
+
+        'CAV
+        dim lblCav as label = grvDataEdit.FindControl("lblCav")
+        dim txtCavEdit as TextBox = grvDataEdit.FindControl("txtCavEdit")
+        lblCav.visible = not isEditMode
+        txtCavEdit.Visible = isEditMode
+
+        'CT
+        dim lblCt as label = grvDataEdit.FindControl("lblCt")
+        dim txtCtEdit as textbox = grvDataEdit.FindControl("txtCtEdit")
+        lblCt.visible = not isEditMode
+        txtCtEdit.Visible = isEditMode
+
+        'Start Date
+        dim lblStartDate as label = grvDataEdit.FindControl("lblStartDate")
+        dim txtStartDateEdit as textbox = grvDataEdit.FindControl("txtStartDateEdit")
+        lblStartDate.visible = not isEditMode
+        txtStartDateEdit.Visible = isEditMode
+
+        'Start Time
+        dim lblStartTime as label = grvDataEdit.FindControl("lblStartTime")
+        dim txtStartTimeEdit as TextBox = grvDataEdit.FindControl("txtStartTimeEdit")
+        lblStartTime.visible = not isEditMode
+        txtStartTimeEdit.Visible = isEditMode
+
+        'Finish Date
+        dim lblFinishDate as label = grvDataEdit.FindControl("lblFinishDate")
+        dim txtFinishDateEdit as TextBox = grvDataEdit.FindControl("txtFinishDateEdit")
+        lblFinishDate.visible = not isEditMode
+        txtFinishDateEdit.Visible = isEditMode
+
+        'Finish Time
+        dim lblFinishTime as label = grvDataEdit.FindControl("lblFinishTime")
+        dim txtFinishTimeEdit as TextBox = grvDataEdit.FindControl("txtFinishTimeEdit")
+        lblFinishTime.visible = not isEditMode
+        txtFinishTimeEdit.Visible = isEditMode
+
+        'Total Time
+        dim lblTotalTime as label = grvDataEdit.FindControl("lblTotalTime")
+        dim txtTotalTimeEdit as TextBox = grvDataEdit.FindControl("txtTotalTimeEdit")
+        lblTotalTime.visible = not isEditMode
+        txtTotalTimeEdit.Visible = isEditMode
+
+        'Delivery Date
+        dim lblDeliveryDate as label = grvDataEdit.FindControl("lblDeliveryDate")
+        dim txtDeliveryDateEdit as textbox = grvDataedit.findcontrol("txtDeliveryDateEdit")
+        lblDeliveryDate.visible = not isEditMode
+        txtDeliveryDateEdit.Visible = isEditMode
+
+        'Remark
+        dim lblRemark as label = grvDataEdit.FindControl("lblRemark")
+        dim txtRemarkEdit as TextBox = grvDataEdit.FindControl("txtRemarkEdit")
+        lblRemark.visible = not isEditMode
+        txtRemarkEdit.Visible = isEditMode
+
+        select case lblProcess.Text.Trim()
+            case "P1"
+                'Material
+                tblEditCode.Visible = false
+                lblNameEdit.Visible = false
+                lblGradeEdit.Visible = false
+
+                'QTY
+                txtQtyEdit.visible = false
+
+                'Unit
+                tblUnit.Visible = false
+
+                'CT
+                txtCtEdit.Visible = false
+
+            case "P2"
+                'Material
+                txtCodeEdit.Text = ""
+                txtCodeEdit.ReadOnly = true
+                btnCodeEdit.Visible = false
+                lblNameEdit.Text = ""
+                lblGradeEdit.text = ""
+
+                'Unit
+                txtUnitEdit.Text = ""
+                txtUnitEdit.ReadOnly = True
+                btnUnitEdit.Visible = False
+
+            case "P3"
+                'Material
+                tblEditCode.Visible = false
+                lblNameEdit.Visible = false
+                lblGradeEdit.Visible = false
+
+                'QTY
+                txtQtyEdit.visible = false
+
+                'Unit
+                tblUnit.Visible = false
+
+                'Tooling Male
+                tblToolingMale.visible = false
+
+                'Tooling Female
+                tblToolingFemale.visible = False
+
+                'S Chamber
+                tblSChamber.visible = False
+
+                'MC
+                tblMC.visible = false
+
+                'CAV
+                txtCavEdit.ReadOnly = true
+
+                'CT
+                txtCtEdit.ReadOnly = True
+
+                'Total Time
+                txtTotalTimeEdit.ReadOnly = true
+
+            case "P4"
+                'Material
+                tblEditCode.Visible = false
+                lblNameEdit.Visible = false
+                lblGradeEdit.Visible = false
+
+                'QTY
+                txtQtyEdit.visible = false
+
+                'Unit
+                tblUnit.Visible = false
+
+                'Tooling Male
+                tblToolingMale.visible = false
+
+                'Tooling Female
+                tblToolingFemale.visible = False
+
+                'S Chamber
+                tblSChamber.visible = False
+
+                'MC
+                tblMC.visible = false
+
+                'CAV
+                txtCavEdit.ReadOnly = true
+
+                'CT
+                txtCtEdit.ReadOnly = True
+
+                'Total Time
+                txtTotalTimeEdit.ReadOnly = true
+
+            case "P5"
+                'Material
+                tblEditCode.Visible = false
+                lblNameEdit.Visible = false
+                lblGradeEdit.Visible = false
+
+                'QTY
+                txtQtyEdit.visible = false
+
+                'Unit
+                tblUnit.Visible = false
+
+                'CT
+                txtCtEdit.Visible = false
+        End Select
+    End Sub
+
+#Region "Add Action (Footer Action)"
+
+    Protected Sub AddNewProductionPlan(grvDataRow As GridViewRow)
+        Try
+            'Dim grvDataRow As GridViewRow = DirectCast(sender, Control).NamingContainer
+
+            Dim cCounter As New ClsCounter
+
+            strErrorMessage = ""
+
+#Region "Inisialisasi Control (ambil dari gridview)"
+
+            Dim prodPlanProcess As String = CType(grvDataRow.FindControl("ddlProcessAdd"), DropDownList).SelectedValue
+
+            Dim soNo As String = CType(grvDataRow.FindControl("txtSalesOrderNoAdd"), TextBox).Text
+            Dim pkSoId As Integer =
+                    if(soNo = "", 0, CType(CType(grvDataRow.FindControl("hfPkSOId"), HiddenField).Value, Integer))
+
+            Dim custCode As String = CType(grvDataRow.FindControl("hfCustomerAddCode"), HiddenField).Value
+
+            Dim itemCode As String = CType(grvDataRow.FindControl("hfItemParentCode"), HiddenField).Value
+            Dim itemParent As MsItemParent = ItemRepository.GetItemParentByItemCode(itemCode)
+
+            Dim itemCategory As New MsItemCategory
+            If (Not itemParent Is Nothing) Then
+                itemCategory = ItemRepository.GetItemCategoryById(itemParent.Fk_MsItemCategory)
+            End If
+
+            Dim materialCode As String = CType(grvDataRow.FindControl("txtMaterialCodeAdd"), TextBox).Text
+            Dim materialName As String = CType(grvDataRow.FindControl("lblMaterialNameAdd"), Label).Text
+            Dim materialGrade As String = CType(grvDataRow.FindControl("lblGradeAdd"), Label).Text
+
+            Dim qtyadd As TextBox = CType(grvDataRow.FindControl("txtQtyAdd"), TextBox)
+            Dim qty As Integer = If(qtyadd.Text = "", 0, CType(qtyadd.Text, Integer))
+
+            Dim soDetail As TrSalesOrderDetail =
+                    If(pkSoId = 0, Nothing, SalesOrderRepository.GetSalesOrderDetailById(pkSoId))
+            Dim msUom As MsUom = if(soDetail is Nothing, Nothing, UomRepository.GetMsUomById(soDetail.Fk_MsUOM))
+
+            dim hfToolingIdMale as HiddenField = CType(grvDataRow.FindControl("hfToolingIdMale"), HiddenField)
+            Dim toolingMale As Long = if(hfToolingIdMale.Value = "", 0, hfToolingIdMale.Value)
+
+            dim hfToolingIdFemale as HiddenField = grvDataRow.FindControl("hfToolingIdFemale")
+            Dim toolingFemale As Long = If(hfToolingIdFemale.value = "", 0, hfToolingIdFemale.value)
+
+            dim hfChamberId as HiddenField = CType(grvDataRow.FindControl("hfChamberId"), HiddenField)
+            Dim sChamber As String = if(hfChamberId.Value = "", 0, hfChamberId.Value)
+
+            Dim mc As String = CType(grvDataRow.FindControl("txtMcAdd"), TextBox).Text
+            dim hfMCId as HiddenField = CType(grvDataRow.FindControl("hfMCId"), HiddenField)
+            Dim machineId As Integer = if(hfMCId.Value = "", 0, hfMCId.Value)
+
+            Dim cav As String = CType(grvDataRow.FindControl("txtCavAdd"), TextBox).Text
+
+            Dim ct As String = CType(grvDataRow.FindControl("txtCtAdd"), TextBox).Text
+
+            Dim txtStartDateAdd As TextBox = CType(grvDataRow.FindControl("txtStartDateAdd"), TextBox)
+            Dim txtStartTimeAdd As TextBox = CType(grvDataRow.FindControl("txtStartTimeAdd"), TextBox)
+
+            Dim startDate As DateTime = CType(txtStartDateAdd.Text, DateTime)
+            Dim startTime As DateTime = CType(txtStartTimeAdd.Text, DateTime)
+            Dim prodStartDate As DateTime = New DateTime(startDate.Year, startDate.Month, startDate.Day, startTime.Hour,
+                                                         startTime.Minute, startTime.Second)
+
+            Dim txtFinishDateAdd As TextBox = CType(grvDataRow.FindControl("txtFinishDateAdd"), TextBox)
+            Dim txtFinishTimeAdd As TextBox = CType(grvDataRow.FindControl("txtFinishTimeAdd"), TextBox)
+
+            Dim finishDate As DateTime = CType(txtFinishDateAdd.Text, DateTime)
+            Dim finishTime As DateTime = CType(txtFinishTimeAdd.Text, DateTime)
+            Dim prodFinishDate As DateTime = New DateTime(finishDate.Year, finishDate.Month, finishDate.Day,
+                                                          finishTime.Hour, finishTime.Minute, finishTime.Second)
+
+            Dim totalTime As Integer = CType(CType(grvDataRow.FindControl("txtTotalTimeAdd"), TextBox).Text, Integer)
+            Dim deliveryDate As DateTime = CType(CType(grvDataRow.FindControl("txtDeliveryDateAdd"), TextBox).Text,
+                                                 DateTime)
+
+            Dim remarks As String = CType(grvDataRow.FindControl("txtRemarkAdd"), TextBox).Text
+
+#End Region
+
+#Region "Save mechanism"
+
+            'If prodPlanProcess = "P1" Then
+            '    If String.IsNullOrEmpty(soNo) Then
+            '        strErrorMessage += "SO Code Must Be Selected.<br />"
+            '    End If
+            'ElseIf prodPlanProcess = "P2" And prodPlanType = "EPS" Then
+            '    If String.IsNullOrEmpty(soNo) Then
+            '        strErrorMessage += "SO Code Must Be Selected.<br />"
+            '    End If
+            'Else
+            '    'If String.IsNullOrEmpty(txtWOCode.Text) Then
+            '    '    strErrorMessage += "Work Order Code Must Be Selected.<br />"
+            '    'End If
+            'End If
+
+            If Not String.IsNullOrEmpty(strErrorMessage) Then
+                Throw New Exception(strErrorMessage)
+            End If
+
+            If Not prodPlanProcess = "P4" Then
+                If toolingMale = 0 Then
+                    strErrorMessage += "Tooling Male Must Be Selected.<br />"
+                End If
+            End If
+
+            If Not prodPlanProcess = "P4" Then
+                If sChamber = 0 Then
+                    strErrorMessage += "Chamber Must Be Selected.<br />"
+                End If
+            End If
+
+            'If hfMachine.Value = 0 Then
+            '    strErrorMessage += "Machine Must Be Selected.<br />"
+            'End If
+
+            If CDate(startDate) > CDate(deliveryDate) Then
+                strErrorMessage += "Production Plan Start Date Cannot be greater than Delivery Date.<br />"
+            End If
+
+            If CDate(finishTime) > CDate(deliveryDate) Then
+                strErrorMessage += "Production Plan End Date Cannot be greater than Delivery Date.<br />"
+            End If
+
+            'Validasi Quantity P1
+            'If prodPlanProcess = "P1" Then
+            '    If CInt(lblQuantityMaxSO.Text) < CInt(txtQuantity.Text) Then
+            '        strErrorMessage += "Quantity must not be greater than the Maximum SO Quantity.<br />"
+            '    End If
+            'End If
+
+            If Not String.IsNullOrEmpty(strErrorMessage) Then
+                Throw New Exception(strErrorMessage)
+            End If
+
+            Dim strCodePlanCode As String
+
+            If Session("Plant") = "Bitung" Then
+                cCounter.ModuleCounter = "Production Plan"
+                cCounter.FkPlant = "1"
+            ElseIf Session("Plant") = "Karawang" Then
+                cCounter.ModuleCounter = "Production Plan"
+                cCounter.FkPlant = "2"
+            Else
+                'Kasih default module = 1
+                cCounter.ModuleCounter = "Production Plan"
+                cCounter.FkPlant = "1"
+            End If
+
+            If cCounter.RunningNumber(strErrorMessage) Then
+                strCodePlanCode = cCounter.Result
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+
+
+
+
+
+            Dim trProdPlan As New TrProductionPlan
+            With trProdPlan
+                .ProductionPlanCode = strCodePlanCode
+                .ProductionPlanDate = DateTime.Now
+                .Fk_MsPlant = If(Session("Plant") = "Bitung", 1, 2)
+                .ProductionPlanType = if(itemCategory.ItemCategoryName = "", "", itemCategory.ItemCategoryName)
+                .ProductionPlanProcess = prodPlanProcess
+                .Fk_TrSalesOrder = pkSoId
+
+                'Work Order
+                'sesuai UI terakhir, WO akan dikosongkan terlebih dahulu
+                .WorkOrderCode = ""
+
+                .Fk_MsCustomer = if(custCode = "", 0, CustomerRepository.GetCustomerIdByCustomerCode(custCode))
+                .Fk_MsItem = if(itemCode = "", 0, ItemRepository.GetItemParentIdByItemCode(itemCode))
+                If materialCode = "" Then
+                    .Fk_MsMaterial = 0
+                Else
+                    .Fk_MsMaterial = MaterialRepository.GetMaterialIdByMaterialCode(materialCode)
+                End If
+                .Stock = 0
+
+                If prodPlanProcess = "P1" Then
+                    .Quantity = qty       'TODO: sepertinya Qty + 10% Qty SO
+                Else
+                    .Quantity = qty
+                End If
+
+                'UOM
+                If (Not msUom Is Nothing) Then
+                    .Fk_UomQuantity = msUom.pk_MsUoM
+                Else
+                    .Fk_UomQuantity = 0
+                End If
+
+                .Fk_MsMaleTooling = toolingMale         'ToolingRepository.GetToolingIdByToolingName(toolingMale)
+                .Fk_MsFemaleTooling = toolingFemale     'ToolingRepository.GetToolingIdByToolingName(toolingFemale)
+
+                .Fk_MsSteamChamber = CType(sChamber, Long)
+                .Fk_MsMachine = If(mc = "", 0, machineId)
+                .Cavity = If(cav = "", 0, cav)
+                .CycleTime = If(ct = "", 0, ct)
+                .ProdPlanStartDateTime = prodStartDate
+                .ProdPlanFinishDateTime = prodFinishDate
+                .TotalTime = FormatNumber(totalTime, 2)
+                .DeliveryDate = deliveryDate
+                .Remarks = remarks
+
+                .Fk_CreatorUser = Session("UserPK")
+                .CreatorDate = Date.Now
+            End With
+
+            Dim resultPlan As Integer = ProductionPlanRepository.CheckConflicted(trProdPlan, strErrorMessage)
+            If strErrorMessage = "" Then
+                If resultPlan = 0 Then
+                    If ProductionPlanRepository.CreateProductionPlan(trProdPlan, strErrorMessage) Then
+
+                        'Running Number untuk Production Plan
+                        ProductionPlanRepository.UpdateProductionPlanCounter(Session("Plant"))
+
+                        ''Running Number untuk WO
+                        'If prodPlanProcess = "P1" Then
+                        '    ProductionPlanRepository.UpdateWorkingOrderCounter(Session("Plant"))
+                        'End If
+
+                        Dim cAuditTrail As New ClsMasterProduction
+                        cAuditTrail.TypePlan = "Create New"
+                        cAuditTrail.PICByPlan = Session("UserPK")
+                        cAuditTrail.PICDatePlan = Date.Now
+                        cAuditTrail.PagePlan = Path.GetFileName(Request.PhysicalPath).Split("_")(0) & "_New.aspx"
+                        cAuditTrail.DescriptionPlan = "Create New Page " &
+                                                      Path.GetFileName(Request.PhysicalPath).Split("_")(0) &
+                                                      " With Reference Code " & trProdPlan.ProductionPlanCode
+                        If Not cAuditTrail.CreateActionTrailProductionPlan(strErrorMessage) Then
+                            Throw New Exception(strErrorMessage)
+                        End If
+                        Response.Redirect("ProductionPlan_View.aspx")
+                    Else
+                        Throw New Exception(strErrorMessage)
+                    End If
+                Else
+                    Throw New Exception("Production Plan Start Date or Finish Date and Machine Conflicted.")
+                End If
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+#End Region
+
+        Catch ex As Exception
+            ApplicationLogger.Error("Add new Production Plan", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+    Private Sub save_WO()
+
+
+        Dim cCounter As New ClsCounter
+        'Add By Firman
+        Dim strWorkOrderCode As String
+        Try
+            If Session("Plant") = "Bitung" Then
+                cCounter.ModuleCounter = "Work Order"
+                cCounter.FkPlant = "1"
+            ElseIf Session("Plant") = "Karawang" Then
+                cCounter.ModuleCounter = "Work Order"
+                cCounter.FkPlant = "2"
+            Else
+                'Kasih default module = 1
+                cCounter.ModuleCounter = "Work Order"
+                cCounter.FkPlant = "1"
+            End If
+
+            If cCounter.RunningNumberWO(strErrorMessage) Then
+                strWorkOrderCode = cCounter.Result
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+
+
+            Dim workOrderRepo As New WorkOrderRepository()
+            workOrderRepo.Insert_WorkOrder(strWorkOrderCode, strErrorMessage)
+
+
+            If (strErrorMessage <> "") Then
+                Throw New Exception(strErrorMessage)
+            End If
+
+
+        Catch ex As Exception
+            ApplicationLogger.Error("Add new Work Order", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+
+
+
+
+
+
+
+    End Sub
+    'Reset all field di footer
+    Protected Sub ddlProcessAdd_OnSelectedIndexChanged(sender As Object, e As EventArgs)
+        Dim grvDataRow As GridViewRow = gvData.FooterRow
+
+        Try
+
+            'Sales Order
+            Dim txtSalesOrder As TextBox = grvDataRow.FindControl("txtSalesOrderNoAdd")
+            txtSalesOrder.Text = String.Empty
+            CType(grvDataRow.FindControl("hfPkSOId"), HiddenField).Value = Nothing
+
+            Dim btnSalesOrderNoAdd As button = grvDataRow.FindControl("btnSalesOrderNoAdd")
+            txtSalesOrder.Visible = True
+            btnSalesOrderNoAdd.Visible = True
+
+            'customer
+            Dim txtCustomerAdd As TextBox = grvDataRow.FindControl("txtCustomerAdd")
+            txtCustomerAdd.Text = String.Empty
+            txtCustomerAdd.Visible = False
+            CType(grvDataRow.FindControl("hfCustomerAddCode"), HiddenField).Value = Nothing
+
+            'Item Name
+            Dim txtItemParentNameAdd As TextBox = grvDataRow.FindControl("txtItemParentNameAdd")
+            txtItemParentNameAdd.Text = String.Empty
+            txtItemParentNameAdd.Visible = False
+            CType(grvDataRow.FindControl("hfItemParentCode"), HiddenField).Value = Nothing
+
+            'Material
+            CType(grvDataRow.FindControl("txtMaterialCodeAdd"), TextBox).Text = String.Empty
+            CType(grvDataRow.FindControl("lblMaterialNameAdd"), Label).Text = String.Empty
+            CType(grvDataRow.FindControl("lblGradeAdd"), Label).Text = String.Empty
+
+            'Quantity
+            Dim txtQtyAdd As TextBox = grvDataRow.FindControl("txtQtyAdd")
+            txtQtyAdd.Text = String.Empty
+            txtQtyAdd.Visible = False
+
+            'Tooling Male
+            Dim txtMaleAdd As Textbox = grvDataRow.FindControl("txtMaleAdd")
+            txtMaleAdd.Text = String.Empty
+            txtMaleAdd.Visible = False
+
+            CType(grvDataRow.FindControl("hfToolingIdMale"), HiddenField).Value = Nothing
+            Dim btnMaleAdd As Button = grvDataRow.FindControl("btnMaleAdd")
+            btnMaleAdd.Visible = False
+
+            'Tooling Female
+            Dim txtFemaleAdd As TextBox = grvDataRow.FindControl("txtFemaleAdd")
+            txtFemaleAdd.Text = String.Empty
+            txtFemaleAdd.Visible = False
+
+            CType(grvDataRow.FindControl("hfToolingIdFemale"), HiddenField).Value = Nothing
+            Dim btnFemaleAdd As Button = grvDataRow.FindControl("btnFemaleAdd")
+            btnFemaleAdd.Visible = False
+
+            'Chamber
+            Dim txtSChamberAdd As TextBox = grvDataRow.FindControl("txtSChamberAdd")
+            txtSChamberAdd.Text = String.Empty
+            txtSChamberAdd.Visible = False
+
+            CType(grvDataRow.FindControl("hfChamberId"), HiddenField).Value = Nothing
+            Dim btnSChamberAdd As Button = grvDataRow.FindControl("btnSChamberAdd")
+            btnSChamberAdd.Visible = False
+
+            'M/C
+            Dim txtMcAdd As TextBox = grvDataRow.FindControl("txtMcAdd")
+            txtMcAdd.Text = String.Empty
+            txtMcAdd.Visible = False
+
+            CType(grvDataRow.FindControl("hfMCId"), HiddenField).Value = Nothing
+            Dim btnMCAdd As Button = grvDataRow.FindControl("btnMCAdd")
+            btnMCAdd.Visible = False
+
+            'CAV
+            Dim txtCavAdd As TextBox = grvDataRow.FindControl("txtCavAdd")
+            txtCavAdd.Text = String.Empty
+            txtCavAdd.Visible = False
+
+            'C/T
+            Dim txtCtAdd As TextBox = grvDataRow.FindControl("txtCtAdd")
+            txtCtAdd.Text = String.Empty
+            txtCtAdd.Visible = False
+
+            'Start Date and Start Time
+            Dim txtStartDateAdd As TextBox = CType(grvDataRow.FindControl("txtStartDateAdd"), TextBox)
+            Dim txtStartTimeAdd As TextBox = CType(grvDataRow.FindControl("txtStartTimeAdd"), TextBox)
+
+            txtStartDateAdd.Text = String.Empty
+            txtStartDateAdd.Visible = False
+            txtStartTimeAdd.Text = String.Empty
+            txtStartTimeAdd.Visible = False
+
+            'Finish Date and Time
+            Dim txtFinishDateAdd As TextBox = CType(grvDataRow.FindControl("txtFinishDateAdd"), TextBox)
+            Dim txtFinishTimeAdd As TextBox = CType(grvDataRow.FindControl("txtFinishTimeAdd"), TextBox)
+
+            txtFinishDateAdd.Text = String.Empty
+            txtFinishDateAdd.Visible = False
+            txtFinishTimeAdd.Text = String.Empty
+            txtFinishTimeAdd.Visible = False
+
+            'Total Time
+            Dim txtTotalTimeAdd As TextBox = grvDataRow.FindControl("txtTotalTimeAdd")
+            txtTotalTimeAdd.Text = String.Empty
+            txtTotalTimeAdd.Visible = False
+
+            'Delivery Date
+            Dim txtDeliveryDateAdd As TextBox = grvDataRow.FindControl("txtDeliveryDateAdd")
+            txtDeliveryDateAdd.Text = String.Empty
+            txtDeliveryDateAdd.Visible = False
+
+            'Remarks
+            Dim txtRemarkAdd As TextBox = grvDataRow.FindControl("txtRemarkAdd")
+            txtRemarkAdd.Text = String.Empty
+            txtRemarkAdd.Visible = False
+
+            Dim ddlProcess As DropDownList = CType(sender, DropDownList)
+            If ddlProcess.SelectedValue = "P4" Then
+                txtSalesOrder.Visible = False
+                btnSalesOrderNoAdd.Visible = False
+
+                txtStartDateAdd.Text = String.Empty
+                txtStartDateAdd.Visible = True
+                txtStartTimeAdd.Text = String.Empty
+                txtStartTimeAdd.Visible = True
+
+                txtFinishDateAdd.Text = String.Empty
+                txtFinishDateAdd.Visible = True
+                txtFinishTimeAdd.Text = String.Empty
+                txtFinishTimeAdd.Visible = True
+
+                txtTotalTimeAdd.Text = String.Empty
+                txtTotalTimeAdd.Visible = True
+
+                txtDeliveryDateAdd.Text = String.Empty
+                txtDeliveryDateAdd.Visible = True
+
+                txtRemarkAdd.Text = String.Empty
+                txtRemarkAdd.Visible = True
+            End If
+
+        Catch ex As Exception
+            ApplicationLogger.Error("ddlProcessAdd_OnSelectedIndexChanged", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+
+#End Region
+
+#Region "Search SO Code PPIC Data Popup"
+
+    Private Sub BindSOCodePPICData(sortColumn As String, sortOrder As String, searchValue As String)
+        Try
+            Dim soProdPlanModel As New SoPpicSearchCriteria
+            With soProdPlanModel
+                .SortOrder = sortOrder
+                .SortColumn = sortColumn
+                .SearchValue = searchValue
+            End With
+
+            Dim prodPlanRepository As New ProductionPlanRepository
+
+            Dim salesOrderList As New List(Of SalesOrderPPICModel)
+            salesOrderList = prodPlanRepository.RetrieveSalesOrderAll(soProdPlanModel, strErrorMessage)
+            If salesOrderList.Count > 0 Then
+
+                gvSOCodePPIC.DataSource = salesOrderList
+                gvSOCodePPIC.PageSize = 10
+                gvSOCodePPIC.DataBind()
+
+                Session("PopSalesOrderPPIC.dtData") = salesOrderList
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            ApplicationLogger.Error("BindSOCodePPICData", ex)
+            Throw
+        End Try
+    End Sub
+
+    Private Sub btnSearchSOCode_Click(sender As Object, e As EventArgs) Handles btnSearchSOCode.Click
+        Try
+
+            Session("PopSalesOrderPPIC.SearchValue") = ddlSearchBy.SelectedValue & "|" & txtSearchBy.Text.Trim()
+
+            BindSOCodePPICData(Session("PopSalesOrderPPIC.SortColumn"), Session("PopSalesOrderPPIC.SortDirection"),
+                               Session("PopSalesOrderPPIC.SearchValue"))
+
+            mpeSOCode.Show()
+        Catch ex As Exception
+            ApplicationLogger.Error("btnSearchSOCode_Click", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub ddlSearchBy_OnSelectedIndexChanged(sender As Object, e As EventArgs)
+        Try
+            mpeSOCode.Show()
+            txtSearchBy.Text = ""
+        Catch ex As Exception
+            ApplicationLogger.Error("ddlSearchBy_OnSelectedIndexChanged", ex)
+        End Try
+    End Sub
+
+    Private Sub gvSOCodePPIC_PageIndexChanging(ByVal sender As Object,
+                                               ByVal e As System.Web.UI.WebControls.GridViewPageEventArgs) _
+        Handles gvSOCodePPIC.PageIndexChanging
+
+        gvSOCodePPIC.PageIndex = e.NewPageIndex
+        gvSOCodePPIC.DataSource = Session("PopSalesOrderPPIC.dtData")
+        gvSOCodePPIC.DataBind()
+
+        mpeSOCode.Show()
+    End Sub
+
+    Protected Sub gvSOCodePPIC_Sorting(ByVal sender As Object,
+                                       ByVal e As System.Web.UI.WebControls.GridViewSortEventArgs) _
+        Handles gvSOCodePPIC.Sorting
+        Try
+            If String.Compare(Session("PopSalesOrderPPIC.SortColumn"), e.SortExpression) = 0 Then
+                If Session("PopSalesOrderPPIC.SortDirection") = "ASC" Then _
+                    Session("PopSalesOrderPPIC.SortDirection") = "DESC" Else _
+                    Session("PopSalesOrderPPIC.SortDirection") = "ASC"
+            End If
+            Session("PopSalesOrderPPIC.SortColumn") = e.SortExpression
+
+            BindSOCodePPICData(Session("PopSalesOrderPPIC.SortColumn"), Session("PopSalesOrderPPIC.SortDirection"),
+                               Session("PopSalesOrderPPIC.SearchValue"))
+
+            mpeSOCode.Show()
+        Catch ex As Exception
+            ApplicationLogger.Error("gvSOCodePPIC_Sorting", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Private Sub gvSOCodePPIC_SelectedIndexChanged(ByVal sender As Object, ByVal e As System.EventArgs) _
+        Handles gvSOCodePPIC.SelectedIndexChanged
+        Try
+            'Get Production Plan For next process (not for P1)
+            dim prodPlan as new TrProductionPlan
+
+            'Get Data from gvSOCodePPIC
+            Dim salesCode As GridViewRow = gvSOCodePPIC.SelectedRow
+
+            '----Sales Order Field----
+            Dim txtSalesOrderNoAdd As TextBox = gvData.FooterRow.FindControl("txtSalesOrderNoAdd")
+            txtSalesOrderNoAdd.Text = salesCode.Cells(0).Text
+
+            Dim hfPkSOId As HiddenField = gvData.FooterRow.FindControl("hfPkSOId")
+            hfPkSOId.Value = New SalesOrderRepository().GetSalesOrderHeaderBySOCode(salesCode.Cells(0).Text).PK_TrSalesOrderHeader
+            '----Sales Order Field----
+
+            '----Customer----
+            Dim txtCustomerAdd As TextBox = gvData.FooterRow.FindControl("txtCustomerAdd")
+            txtCustomerAdd.Visible = True
+            txtCustomerAdd.Text = salesCode.Cells(2).Text
+
+            Dim hfCustomerAddCode As HiddenField = gvData.FooterRow.FindControl("hfCustomerAddCode")
+            hfCustomerAddCode.Value = salesCode.Cells(1).Text
+            '----Customer----
+
+            'Material
+            Dim txtMaterialCodeAdd As TextBox = gvData.FooterRow.FindControl("txtMaterialCodeAdd")
+            Dim lblMaterialNameAdd As Label = gvData.FooterRow.FindControl("lblMaterialNameAdd")
+            Dim lblGradeAdd As label = gvData.FooterRow.FindControl("lblGradeAdd")
+
+            Dim txtQtyAdd As TextBox = gvData.FooterRow.FindControl("txtQtyAdd")
+            Dim txtUnitAdd As TextBox = gvData.FooterRow.FindControl("txtUnitAdd")
+            Dim txtCtAdd As TextBox = gvData.FooterRow.FindControl("txtCtAdd")
+
+            '----Item Parent----
+            Dim txtItemParentNameAdd As TextBox = gvData.FooterRow.FindControl("txtItemParentNameAdd")
+            txtItemParentNameAdd.Visible = True
+            Dim hfItemParentCode As HiddenField = gvData.FooterRow.FindControl("hfItemParentCode")
+            '----End Item Parent
+
+            '----Tooling----
+            Dim hfToolingIdMale As HiddenField = gvData.FooterRow.FindControl("hfToolingIdMale")
+            Dim txtMaleAdd As TextBox = gvData.FooterRow.FindControl("txtMaleAdd")
+            Dim btnMaleAdd As Button = gvData.FooterRow.FindControl("btnMaleAdd")
+
+            Dim hfToolingIdFemale As HiddenField = gvData.FooterRow.FindControl("hfToolingIdFemale")
+            Dim txtFemaleAdd As TextBox = gvData.FooterRow.FindControl("txtFemaleAdd")
+            Dim btnFemaleAdd As Button = gvData.FooterRow.FindControl("btnFemaleAdd")
+
+            Dim lblToolingHeaderId As Label = salesCode.Cells(11).FindControl("lblToolingHeaderId")
+            '----End Tooling
+
+            '----Chamber----
+            Dim txtSChamberAdd As TextBox = gvData.FooterRow.FindControl("txtSChamberAdd")
+            Dim btnSChamberAdd As Button = gvData.FooterRow.FindControl("btnSChamberAdd")
+            dim hfChamberId as HiddenField = gvData.FooterRow.FindControl("hfChamberId")
+            '----End Chamber----
+
+            '----Machine Code----
+            Dim txtMcAdd As TextBox = gvData.FooterRow.FindControl("txtMcAdd")
+            Dim btnMCAdd As Button = gvData.FooterRow.FindControl("btnMCAdd")
+            dim hfMCId as HiddenField = gvData.FooterRow.FindControl("hfMCId")
+            '----End Machine Code----
+
+            '----StartDate----
+            Dim txtStartDateAdd As TextBox = gvData.FooterRow.FindControl("txtStartDateAdd")
+            Dim txtStartTimeAdd As TextBox = gvData.FooterRow.FindControl("txtStartTimeAdd")
+            '----End StartDate----
+
+            '----FinishDate----
+            Dim txtFinishDateAdd As TextBox = gvData.FooterRow.FindControl("txtFinishDateAdd")
+            Dim txtFinishTimeAdd As TextBox = gvData.FooterRow.FindControl("txtFinishTimeAdd")
+            '----End FinishDate----
+
+            '----Total Time----
+            Dim txtTotalTimeAdd As TextBox = gvData.FooterRow.FindControl("txtTotalTimeAdd")
+            '----End Total Time----
+
+            '----Cavity----
+            Dim txtCavAdd As TextBox = gvData.FooterRow.FindControl("txtCavAdd")
+            '----End Cavity----
+
+            '----Delivery Date
+            Dim txtDeliveryDateAdd As TextBox = gvData.FooterRow.FindControl("txtDeliveryDateAdd")
+            txtDeliveryDateAdd.Text = salesCode.Cells(10).Text
+            '----End Delivery Date
+
+            '---Remarks
+            Dim txtRemarkAdd As TextBox = gvData.FooterRow.FindControl("txtRemarkAdd")
+            txtRemarkAdd.Visible = True
+            '---Remarks
+
+            Dim process As String = Session("gvData.ddlProcessAdd")
+            Dim toolingHeader As MsToolingHeader = ToolingRepository.GetToolingHeaderById(CType(lblToolingHeaderId.Text,
+                                                                                                Long))
+
+            Select Case process
+                Case "P1"
+                    hfItemParentCode.Value = salesCode.Cells(3).Text
+                    txtItemParentNameAdd.Text = salesCode.Cells(4).Text
+
+                    If (toolingHeader.ToolingGender = "Male") Then
+                        hfToolingIdMale.Value = toolingHeader.Pk_MsToolingHeader
+                        txtMaleAdd.Text = toolingHeader.ToolingName
+                    Else
+                        hfToolingIdFemale.Value = toolingHeader.Pk_MsToolingHeader
+                        txtFemaleAdd.Text = toolingHeader.ToolingName
+                    End If
+
+                    txtMaleAdd.Visible = True
+                    txtFemaleAdd.Visible = True
+                    btnMaleAdd.Visible = True
+                    btnFemaleAdd.Visible = True
+
+                    '----Date handler----
+                    Dim dtStart As DateTime = DateTime.Now
+
+                    txtStartDateAdd.Visible = True
+                    txtStartDateAdd.Text = dtStart.ToString("d-MMM-yyyy")
+
+                    txtStartTimeAdd.Visible = True
+                    txtStartTimeAdd.Text = dtStart.ToString("hh:mm:ss")
+
+                    Dim dtEnd As DateTime = DateAdd(DateInterval.Hour, 1, dtStart)
+
+                    txtFinishDateAdd.Visible = True
+                    txtFinishDateAdd.Text = dtEnd.ToString("d-MMM-yyyy")
+
+                    txtFinishTimeAdd.Visible = True
+                    txtFinishTimeAdd.Text = dtEnd.ToString("hh:mm:ss")
+
+
+                    Dim iTotalHours As Integer = CalculateDailyHours(dtStart, dtEnd)
+
+                    txtTotalTimeAdd.Visible = True
+                    txtTotalTimeAdd.Text = iTotalHours
+                    '----End Date handler----
+
+                    '----Cavity----
+                    txtCavAdd.Visible = True
+                    txtCavAdd.Text = salesCode.Cells(9).Text
+
+                    '----Chamber----
+                    txtSChamberAdd.Visible = True
+                    btnSChamberAdd.Visible = True
+
+                    '----Machine Code
+                    txtMcAdd.visible = True
+                    btnMCAdd.Visible = True
+
+                    '----Delivery Date
+                    txtDeliveryDateAdd.Visible = true
+
+                    '----Hide Control----
+                    txtMaterialCodeAdd.Visible = False
+                    txtQtyAdd.Visible = False
+                    txtUnitAdd.Visible = False
+                    txtCtAdd.Visible = False
+                Case "P2"
+                    'Get Prev Production Plan by SOCode
+                    prodPlan =
+                        new ProductionPlanRepository().GetProductionPlanBySoCodeAndProdPlanProcess(
+                            salesCode.Cells(0).Text, "P1")
+
+                    hfItemParentCode.Value = salesCode.Cells(3).Text
+                    txtItemParentNameAdd.Text = salesCode.Cells(4).Text
+
+                    dim soCode as string = salesCode.Cells(0).Text
+                    Dim msMaterial As Ms_Material =
+                            MaterialRepository.GetMaterialBySalesOrderCode(soCode)
+                    txtMaterialCodeAdd.Visible = True
+                    txtMaterialCodeAdd.Text = msMaterial.MaterialCode
+                    lblMaterialNameAdd.Text = msMaterial.MaterialName
+                    lblGradeAdd.Text = msMaterial.Grade
+
+                    'If (toolingHeader.ToolingGender = "Male") Then
+                    '    hfToolingIdMale.Value = toolingHeader.Pk_MsToolingHeader
+                    '    If (toolingHeader.ToolingName = "") Then
+                    '        hfToolingIdMale.Value = prodPlan.Fk_MsMaleTooling
+                    '        txtMaleAdd.Text =
+                    '            New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsMaleTooling).ToolingName
+                    '    Else
+                    '        txtMaleAdd.Text = toolingHeader.ToolingName
+                    '    End If
+                    'Else
+                    '    hfToolingIdFemale.Value = toolingHeader.Pk_MsToolingHeader
+                    '    If (toolingHeader.ToolingName = "") Then
+                    '        hfToolingIdFemale.Value = prodPlan.Fk_MsFemaleTooling
+                    '        txtFemaleAdd.Text =
+                    '            New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsFemaleTooling).ToolingName
+                    '    Else
+                    '        txtFemaleAdd.Text = toolingHeader.ToolingName
+                    '    End If
+                    'End If
+
+                    txtMaleAdd.Text = New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsMaleTooling).ToolingName
+                    hfToolingIdMale.Value = prodPlan.Fk_MsMaleTooling
+
+                    hfToolingIdFemale.Value = prodPlan.Fk_MsFemaleTooling
+                    txtFemaleAdd.Text = New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsFemaleTooling).ToolingName
+
+
+
+
+                    txtMaleAdd.Visible = True
+                    txtFemaleAdd.Visible = True
+                    btnMaleAdd.Visible = True
+                    btnFemaleAdd.Visible = True
+
+                    '----Date handler----
+                    txtStartDateAdd.Visible = True
+                    txtStartTimeAdd.Visible = True
+                    txtFinishDateAdd.Visible = True
+                    txtFinishTimeAdd.Visible = True
+                    txtTotalTimeAdd.Visible = True
+                    '----End Date handler----
+
+                    '----Cavity----
+                    txtCavAdd.Visible = True
+                    txtCavAdd.Text = salesCode.Cells(9).Text
+
+                    '----Chamber----
+                    txtSChamberAdd.Visible = True
+                    btnSChamberAdd.Visible = True
+
+                    txtSChamberAdd.Text = new ChamberRepository().GetChamberById(prodPlan.Fk_MsSteamChamber).ChamberCode
+                    hfChamberId.Value = prodPlan.Fk_MsSteamChamber
+
+                    '----Machine Code
+                    txtMcAdd.visible = True
+                    btnMCAdd.Visible = True
+
+                    txtMcAdd.Text = new MsMachineRepository().GetMachineById(prodPlan.Fk_MsMachine).MachineCode
+                    hfMCId.Value = prodPlan.Fk_MsMachine
+
+                    '----Start Date
+                    txtStartDateAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("dd MMM yyyy")
+                    txtStartTimeAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("hh:mm:ss")
+
+                    '----Delivery Date
+                    txtDeliveryDateAdd.Visible = true
+                    txtDeliveryDateAdd.Text = salesCode.Cells(10).Text
+                    txtDeliveryDateAdd.Text =prodPlan.DeliveryDate
+                    '----Hide Control----
+                    txtMaterialCodeAdd.Visible = true
+                    txtQtyAdd.Visible = true
+
+                    'Unit
+                    txtUnitAdd.Visible = true
+                    dim uomQty as string = salesCode.Cells(8).Text
+                    txtUnitAdd.Text = uomQty
+
+                    'Cycle Time
+                    txtCtAdd.Visible = true
+                Case "P3"
+                    'Get Prev Production Plan by SOCode
+                    prodPlan =
+                        new ProductionPlanRepository().GetProductionPlanBySoCodeAndProdPlanProcess(
+                            salesCode.Cells(0).Text, "P2")
+
+                    hfItemParentCode.Value = salesCode.Cells(3).Text
+                    txtItemParentNameAdd.Text = salesCode.Cells(4).Text
+
+                    'If (toolingHeader.ToolingGender = "Male") Then
+                    '    hfToolingIdMale.Value = toolingHeader.Pk_MsToolingHeader
+                    '    if (toolingHeader.ToolingName = "")
+                    '        hfToolingIdMale.Value = prodPlan.Fk_MsMaleTooling
+                    '        txtMaleAdd.Text =
+                    '            new ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsMaleTooling).ToolingName
+                    '    Else
+                    '        txtMaleAdd.Text = toolingHeader.ToolingName
+                    '    End If
+                    'Else
+                    '    hfToolingIdFemale.Value = toolingHeader.Pk_MsToolingHeader
+                    '    if (toolingHeader.ToolingName = "")
+                    '        hfToolingIdFemale.Value = prodPlan.Fk_MsFemaleTooling
+                    '        txtFemaleAdd.Text =
+                    '            new ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsFemaleTooling).ToolingName
+                    '    Else
+                    '        txtFemaleAdd.Text = toolingHeader.ToolingName
+                    '    End If
+                    'End If
+
+                    '----Chamber----
+                    txtSChamberAdd.Visible = True
+                    btnSChamberAdd.Visible = True
+
+                    txtSChamberAdd.Text = New ChamberRepository().GetChamberById(prodPlan.Fk_MsSteamChamber).ChamberCode
+                    hfChamberId.Value = prodPlan.Fk_MsSteamChamber
+
+                    txtMaleAdd.Text = New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsMaleTooling).ToolingName
+                    hfToolingIdMale.Value = prodPlan.Fk_MsMaleTooling
+
+                    hfToolingIdFemale.Value = prodPlan.Fk_MsFemaleTooling
+                    txtFemaleAdd.Text = New ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsFemaleTooling).ToolingName
+
+                    txtMaleAdd.Visible = True
+                    txtFemaleAdd.Visible = True
+                    btnMaleAdd.Visible = True
+                    btnFemaleAdd.Visible = True
+
+                    '----Date handler----
+                    txtStartDateAdd.Visible = True
+                    txtStartTimeAdd.Visible = True
+                    txtFinishDateAdd.Visible = True
+                    txtFinishTimeAdd.Visible = True
+                    txtTotalTimeAdd.Visible = True
+                    '----End Date handler----
+
+                    '----Cavity----
+                    txtCavAdd.Visible = True
+                    txtCavAdd.Text = salesCode.Cells(9).Text
+
+                    '----Chamber----
+                    txtSChamberAdd.Visible = True
+                    btnSChamberAdd.Visible = True
+
+                    '----Machine Code
+                    txtMcAdd.visible = True
+                    btnMCAdd.Visible = True
+                    
+                    txtMcAdd.Text = new MsMachineRepository().GetMachineById(prodPlan.Fk_MsMachine).MachineCode
+                    hfMCId.Value = prodPlan.Fk_MsMachine
+
+                    '----Start Date
+                    txtStartDateAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("dd MMM yyyy")
+                    txtStartTimeAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("hh:mm:ss")
+                    
+                    '----Delivery Date
+                    txtDeliveryDateAdd.Visible = true
+                    txtDeliveryDateAdd.Text = salesCode.Cells(10).Text
+
+                    '----Hide Control----
+                    txtMaterialCodeAdd.Visible = False
+                    txtQtyAdd.Visible = False
+                    txtUnitAdd.Visible = False
+                    txtCtAdd.Visible = False
+                Case "P4"
+                    '----Delivery Date
+                    txtDeliveryDateAdd.Visible = true
+                Case "P5"
+                    'Get Prev Production Plan by SOCode
+                    prodPlan =
+                        new ProductionPlanRepository().GetProductionPlanBySoCodeAndProdPlanProcess(
+                            salesCode.Cells(0).Text, "P3")
+                    
+                    hfItemParentCode.Value = salesCode.Cells(3).Text
+                    txtItemParentNameAdd.Text = salesCode.Cells(4).Text
+
+                    If (toolingHeader.ToolingGender = "Male") Then
+                        hfToolingIdMale.Value = toolingHeader.Pk_MsToolingHeader
+                        if (toolingHeader.ToolingName = "")
+                            hfToolingIdMale.Value = prodPlan.Fk_MsMaleTooling
+                            txtMaleAdd.Text =
+                                new ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsMaleTooling).ToolingName
+                        Else
+                            txtMaleAdd.Text = toolingHeader.ToolingName
+                        End If
+                    Else
+                        hfToolingIdFemale.Value = toolingHeader.Pk_MsToolingHeader
+                        if (toolingHeader.ToolingName = "")
+                            hfToolingIdFemale.Value = prodPlan.Fk_MsFemaleTooling
+                            txtFemaleAdd.Text =
+                                new ToolingRepository().GetToolingHeaderById(prodPlan.Fk_MsFemaleTooling).ToolingName
+                        Else
+                            txtFemaleAdd.Text = toolingHeader.ToolingName
+                        End If
+                    End If
+
+                    txtMaleAdd.Visible = True
+                    txtFemaleAdd.Visible = True
+                    btnMaleAdd.Visible = True
+                    btnFemaleAdd.Visible = True
+
+                    '----Date handler----
+                    txtStartDateAdd.Visible = True
+                    txtStartTimeAdd.Visible = True
+                    txtFinishDateAdd.Visible = True
+                    txtFinishTimeAdd.Visible = True
+                    txtTotalTimeAdd.Visible = True
+                    '----End Date handler----
+
+                    '----Cavity----
+                    txtCavAdd.Visible = True
+                    txtCavAdd.Text = salesCode.Cells(9).Text
+
+                    '----Chamber----
+                    txtSChamberAdd.Visible = True
+                    btnSChamberAdd.Visible = True
+
+                    '----Machine Code
+                    txtMcAdd.visible = True
+                    btnMCAdd.Visible = True
+                    
+                    txtMcAdd.Text = new MsMachineRepository().GetMachineById(prodPlan.Fk_MsMachine).MachineCode
+                    hfMCId.Value = prodPlan.Fk_MsMachine
+
+                    '----Start Date
+                    txtStartDateAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("dd MMM yyyy")
+                    txtStartTimeAdd.Text = prodPlan.ProdPlanFinishDateTime.ToString("hh:mm:ss")
+                    
+                    '----Delivery Date
+                    txtDeliveryDateAdd.Visible = true
+
+                    '----Hide Control----
+                    txtMaterialCodeAdd.Visible = False
+                    txtQtyAdd.Visible = False
+                    txtUnitAdd.Visible = False
+                    txtCtAdd.Visible = False
+            End Select
+
+            mpeSOCode.Hide()
+
+            'UpdatePanel3.update()
+        Catch ex As Exception
+            ApplicationLogger.Error("gvSOCodePPIC_SelectedIndexChanged", ex)
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+
+    'Make the returned value a double so it can easily be used for future calculations
+    Private Function CalculateDailyHours(StartValue As String, EndValue As String) As Double
+
+        Dim StartTime As DateTime = BuildDateTime(StartValue)
+        Dim EndTime As DateTime = BuildDateTime(EndValue)
+
+        Dim Diff As TimeSpan = EndTime - StartTime
+
+        'Get The Hour Difference and The Minute Difference in intervals of 10%
+        Return Diff.Hours & "." & CInt((10 / 60) * Diff.Minutes)
+
+    End Function
+
+    Private Function BuildDateTime(DTValue As String) As DateTime
+
+        Dim vDate As Date = DTValue
+
+        Return New DateTime(vDate.Year, vDate.Month, vDate.Day, vDate.Hour, vDate.Minute, 0)
+
+    End Function
+
+#Region "Chamber Select"
+
+    Sub GetChamberData()
+        Try
+            Dim cChamber As New ClsPPIC
+            cChamber.SearchTermChamber = " And isActive = 1"
+            cChamber.CurrentPageChamber = 0
+            cChamber.OrderTermChamber = Session("PopChamber.SortColumn") & " " & Session("PopChamber.SortDirection")
+            Session("PopChamber.dtData") = ""
+            Dim dsData As New DataSet
+            If cChamber.RetrieveChamberGroupAll(dsData, strErrorMessage) Then
+
+                Dim dvData As DataView = dsData.Tables(0).DefaultView
+                grvChamber.DataSource = dvData
+                grvChamber.DataBind()
+
+                grvChamber.AllowPaging = True
+                grvChamber.PageSize = 10
+                Session("PopChamber.dtData") = dsData
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            Throw
+        End Try
+    End Sub
+
+    Sub GetChamberDataSearch()
+        Try
+            Dim cChamber As New ClsPPIC
+            cChamber.SearchTermChamber = " And isActive = 1"
+            cChamber.CurrentPageChamber = Session("PopChamber.CurrentPage")
+            cChamber.strSearch1Chamber = Session("PopChamber.Search1")
+            cChamber.strSearch2Chamber = Session("PopChamber.Search2")
+            cChamber.OrderTermChamber = Session("PopChamber.SortColumn") & " " & Session("PopChamber.SortDirection")
+            Session("PopChamber.dtData") = ""
+            Dim dsData As New DataSet
+            If cChamber.RetrieveChamberSearch(dsData, strErrorMessage) Then
+                Dim dvData As DataView = dsData.Tables(0).DefaultView
+                grvChamber.DataSource = dvData
+                grvChamber.DataBind()
+
+                grvChamber.AllowPaging = True
+                grvChamber.PageSize = 10
+                Session("PopChamber.dtData") = dsData
+
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            Throw
+        End Try
+    End Sub
+
+    Private Sub grvChamber_PageIndexChanging(ByVal sender As Object,
+                                             ByVal e As System.Web.UI.WebControls.GridViewPageEventArgs) _
+        Handles grvChamber.PageIndexChanging
+        grvChamber.PageIndex = e.NewPageIndex
+        grvChamber.DataSource = Session("PopChamber.dtData")
+        grvChamber.DataBind()
+    End Sub
+
+    Private Sub grvChamber_SelectedIndexChanged(ByVal sender As Object, ByVal e As System.EventArgs) _
+        Handles grvChamber.SelectedIndexChanged
+        'Get Data from grvChamber
+        Dim chamberCode As GridViewRow = grvChamber.SelectedRow
+        dim chamberMode as string = HfChamberSource.Value
+        dim editIndex as integer = if(chamberMode = "", 0, Cint(chamberMode.Split("|")(1)))
+        dim currChamberId as integer = 0
+
+        if not (chamberMode = "") Then
+            Dim txtSChamberEdit As TextBox = gvData.Rows(editIndex).FindControl("txtSChamberEdit")
+            txtSChamberEdit.Text = chamberCode.Cells(0).Text
+
+            Dim hfChamberIdEdit As HiddenField = gvData.Rows(editIndex).FindControl("hfChamberIdEdit")
+            hfChamberIdEdit.Value = grvChamber.DataKeys(0).Value
+
+            currChamberId = hfChamberIdEdit.Value
+        Else
+            Dim txtSChamberAdd As TextBox = gvData.FooterRow.FindControl("txtSChamberAdd")
+            txtSChamberAdd.Text = chamberCode.Cells(0).Text
+
+            Dim hfChamberId As HiddenField = gvData.FooterRow.FindControl("hfChamberId")
+            hfChamberId.Value = grvChamber.DataKeys(0).Value
+
+            currChamberId = hfChamberId.Value
+        End If
+
+        mpeChamber.Hide()
+
+        'Get Machine Code
+        Dim errMsg As String
+        Dim machineSearchModel As New MsMachineSearchCriteriaModel
+        With machineSearchModel
+            .FkChamberId = currChamberId
+            .SortOrder = "ASC"
+            .SortColumn = "MachineCode"
+            .SearchTerm = ""
+        End With
+
+        Dim machineRepo As New MsMachineRepository
+        Dim machineList As List(Of MsMachine) = machineRepo.GetMachineList(machineSearchModel, errMsg)
+        If Not (machineList Is Nothing) Then
+            if not (chamberMode is nothing) Then
+                Dim txtMcEdit As TextBox = gvData.Rows(editIndex).FindControl("txtMcEdit")
+                txtMcEdit.Text = machineList(0).MachineCode
+
+                Dim hfMCIdEdit As HiddenField = gvData.Rows(editIndex).FindControl("hfMCIdEdit")
+                hfMCIdEdit.Value = machineList(0).Pk_MsMachine
+            Else
+                Dim txtMcAdd As TextBox = gvData.FooterRow.FindControl("txtMcAdd")
+                txtMcAdd.Text = machineList(0).MachineCode
+
+                Dim hfMCId As HiddenField = gvData.FooterRow.FindControl("hfMCId")
+                hfMCId.Value = machineList(0).Pk_MsMachine
+            End If
+        End If
+    End Sub
+
+    Protected Sub grvChamber_Sorting(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewSortEventArgs) _
+        Handles grvChamber.Sorting
+        Try
+            If String.Compare(Session("PopChamber.SortColumn"), e.SortExpression) = 0 Then
+                If Session("PopChamber.SortDirection") = "ASC" Then Session("PopChamber.SortDirection") = "DESC" Else _
+                    Session("PopChamber.SortDirection") = "ASC"
+            End If
+            Session("PopChamber.SortColumn") = e.SortExpression
+            If Session("PopChamber.Search1") Is Nothing And Session("PopChamber.Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnSearchChamber_Click(ByVal sender As Object, ByVal e As System.EventArgs) _
+        Handles btnSearchChamber.Click
+        Try
+            If ddlSearchChamberBy.SelectedValue = "0" Then
+                txtSearchBy.Text = ""
+                Session("PopChamber.Search1") = ""
+                Session("PopChamber.Search2") = ""
+                GetChamberData()
+            ElseIf ddlSearchChamberBy.SelectedValue = "1" Then
+                Session("PopChamber.Search1") = txtSearchBy.Text
+                Session("PopChamber.Search2") = ""
+                Session("PopChamber.dtData") = ""
+                Session("PopChamber.CurrentPage") = 1
+
+                grvChamber.PageIndex = 0
+                GetChamberDataSearch()
+            Else
+                ddlSearchChamberBy.SelectedValue = "2"
+                Session("PopChamber.Search1") = ""
+                Session("PopChamber.Search2") = txtSearchBy.Text
+                Session("PopChamber.dtData") = ""
+                Session("PopChamber.CurrentPage") = 1
+
+                grvChamber.PageIndex = 0
+                GetChamberDataSearch()
+            End If
+
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+
+#region "Started Date"
+
+    Protected Sub txtStartDateAdd_OnTextChanged(sender As Object, e As EventArgs)
+        Try
+            Dim prodPlanProcess As String =
+                    CType(gvData.FooterRow.FindControl("ddlProcessAdd"), DropDownList).SelectedValue
+            If prodPlanProcess = "P1" Then
+                Dim prodTimeTotal As Integer = 1
+
+                dim txtStartDateAdd as TextBox = gvData.FooterRow.FindControl("txtStartDateAdd")
+                Dim txtStartTimeAdd As TextBox = gvData.FooterRow.FindControl("txtStartTimeAdd")
+                Dim txtFinishDateAdd As TextBox = gvData.FooterRow.FindControl("txtFinishDateAdd")
+                Dim txtFinishTimeAdd As TextBox = gvData.FooterRow.FindControl("txtFinishTimeAdd")
+
+                Dim txtTotalTimeAdd As TextBox = gvData.FooterRow.FindControl("txtTotalTimeAdd")
+
+                Dim currentTime As DateTime = DateTime.Now
+
+                txtStartTimeAdd.Text = currentTime.ToString("HH: mm:ss")
+
+                Dim finishTime As DateTime = currentTime.AddHours(prodTimeTotal)
+                txtFinishDateAdd.Text = txtStartDateAdd.Text 'finishTime.ToString("d-MMM-yyyy")
+                txtFinishTimeAdd.Text = finishTime.ToString("HH:mm:ss")
+
+                prodTimeTotal = CalculateDailyHours(txtStartTimeAdd.Text, txtFinishTimeAdd.Text)
+
+                txtFinishDateAdd.Enabled = False
+                txtFinishTimeAdd.Enabled = False
+
+                txtTotalTimeAdd.Text = prodTimeTotal
+                txtTotalTimeAdd.Enabled = False
+            Else
+                Dim Startdate As DateTime
+                Dim EndDate As DateTime
+
+                'Startdate = CDate(txtProdPlanStartDateTime.Text)
+                'EndDate = CDate(txtProdPlanEndDateTime.Text)
+                ''EndDate = Startdate + TimeSpan.FromSeconds(CDec(lblTotalTimeProd.Text))
+
+                'Dim intervalDayStartAndEnd As Decimal = DateDiff(DateInterval.Second, Startdate, EndDate)
+                'lblTotalTime.Text = intervalDayStartAndEnd / 3600
+                'lblTotalTime.Text = FormatNumber(lblTotalTime.Text, 2)
+            End If
+        Catch ex As Exception
+            ApplicationLogger.Error("txtStartDateAdd_OnTextChanged", ex)
+        End Try
+    End Sub
+
+    protected sub txtStartDateEdit_OnTextChanged(sender as Object, e as EventArgs)
+        Try
+            dim grvDataEdit as GridViewRow = (CType(sender, TextBox).Parent).NamingContainer
+
+            Dim prodPlanProcess As String =
+                    CType(grvDataEdit.FindControl("lblProcess"), TextBox).Text
+
+            If prodPlanProcess = "P1" Then
+                Dim prodTimeTotal As Integer = 2
+
+                Dim txtStartTimeEdit As TextBox = grvDataEdit.FindControl("txtStartTimeEdit")
+                Dim txtFinishDateEdit As TextBox = grvDataEdit.FindControl("txtFinishDateEdit")
+                Dim txtFinishTimeEdit As TextBox = grvDataEdit.FindControl("txtFinishTimeEdit")
+
+                Dim txtTotalTimeEdit As TextBox = grvDataEdit.FindControl("txtTotalTimeEdit")
+
+                Dim currentTime As DateTime = DateTime.Now
+
+                txtStartTimeEdit.Text = currentTime.ToString("HH:mm:ss")
+
+                Dim finishTime As DateTime = currentTime.AddHours(prodTimeTotal)
+                txtFinishDateEdit.Text = finishTime.ToString("d-MMM-yyyy")
+                txtFinishTimeEdit.Text = finishTime.ToString("HH:mm:ss")
+
+                txtFinishDateEdit.Enabled = False
+                txtFinishTimeEdit.Enabled = False
+
+                txtTotalTimeEdit.Text = prodTimeTotal
+                txtTotalTimeEdit.Enabled = False
+            Else
+                Dim Startdate As DateTime
+                Dim EndDate As DateTime
+
+                'Startdate = CDate(txtProdPlanStartDateTime.Text)
+                'EndDate = CDate(txtProdPlanEndDateTime.Text)
+                ''EndDate = Startdate + TimeSpan.FromSeconds(CDec(lblTotalTimeProd.Text))
+
+                'Dim intervalDayStartAndEnd As Decimal = DateDiff(DateInterval.Second, Startdate, EndDate)
+                'lblTotalTime.Text = intervalDayStartAndEnd / 3600
+                'lblTotalTime.Text = FormatNumber(lblTotalTime.Text, 2)
+            End If
+        Catch ex As Exception
+            ApplicationLogger.Error("txtStartDateEdit_OnTextChanged", ex)
+        End Try
+    End sub
+
+    Protected Sub txtStartTimeAdd_OnTextChanged(sender As Object, e As EventArgs)
+        Try
+            Dim prodPlanProcess As String =
+                    CType(gvData.FooterRow.FindControl("ddlProcessAdd"), DropDownList).SelectedValue
+            If prodPlanProcess = "P1" Then
+                'TODO: action perubahan jam
+            End If
+        Catch ex As Exception
+            ApplicationLogger.Error("txtStartTimeAdd_OnTextChanged", ex)
+        End Try
+    End Sub
+
+#end region
+
+#Region "Machine Code"
+
+    Private Sub GetMachineData(searchCriteria As MsMachineSearchCriteriaModel)
+
+        Dim errMsg As String = ""
+        Dim machineRepo As New MsMachineRepository
+        Dim machineList As List(Of MsMachine) = machineRepo.GetMachineList(searchCriteria, errMsg)
+        If (errMsg = String.Empty) Then
+            grvMachine.DataSource = machineList
+            grvMachine.AllowPaging = True
+            grvMachine.PageSize = 10
+            grvMachine.DataBind()
+        Else
+            Throw New Exception(errMsg)
+        End If
+    End Sub
+
+    Private Sub grvMachine_SelectedIndexChanged(ByVal sender As Object, ByVal e As System.EventArgs) _
+        Handles grvMachine.SelectedIndexChanged
+        'Get Data from Machibe
+        Dim machineRow As GridViewRow = grvMachine.SelectedRow
+
+        Dim txtMcAdd As TextBox = gvData.FooterRow.FindControl("txtMcAdd")
+        txtMcAdd.Text = machineRow.Cells(0).Text
+
+        Dim hfMCId As HiddenField = gvData.FooterRow.FindControl("hfMCId")
+        hfMCId.Value = grvChamber.DataKeys(0).Value
+
+        mpeMachineCode.Hide()
+    End Sub
+
+#End Region
+
+#Region "Tooling Code"
+
+    Private Sub GetToolingDataList(searchCriteria As MsToolingSearchCriteriaModel)
+
+        Dim errMsg As String = ""
+        Dim toolingRepo As New ToolingRepository
+        Dim toolingList As List(Of MsToolingHeader) = toolingRepo.GetToolingDataList(searchCriteria, errMsg)
+        If (errMsg = String.Empty) Then
+            grvTooling.DataSource = toolingList
+            grvTooling.AllowPaging = True
+            grvTooling.PageSize = 10
+            grvTooling.DataBind()
+        Else
+            Throw New Exception(errMsg)
+        End If
+    End Sub
+
+    Private Sub grvTooling_SelectedIndexChanged(ByVal sender As Object, ByVal e As System.EventArgs) _
+        Handles grvTooling.SelectedIndexChanged
+        'Get Data from Tooling
+        Dim toolingRow As GridViewRow = grvTooling.SelectedRow
+        dim toolingMode as string = HfToolingMode.Value
+        dim editIndex as Integer = if(toolingMode = "", 0, toolingMode.Split("|")(1))
+
+        If ltrlToolingMode.Text = "Male Tooling" Then
+            if not toolingMode = "" Then
+                Dim txtMaleEdit As TextBox = gvData.Rows(editIndex).FindControl("txtMaleEdit")
+                txtMaleEdit.Text = toolingRow.Cells(1).Text
+
+                Dim hfToolingIdMaleEdit As HiddenField = gvData.Rows(editIndex).FindControl("hfToolingIdMaleEdit")
+                hfToolingIdMaleEdit.Value = grvTooling.DataKeys(0).Value
+            Else
+                Dim txtMaleAdd As TextBox = gvData.FooterRow.FindControl("txtMaleAdd")
+                txtMaleAdd.Text = toolingRow.Cells(1).Text
+
+                Dim hfToolingIdMale As HiddenField = gvData.FooterRow.FindControl("hfToolingIdMale")
+                hfToolingIdMale.Value = grvTooling.DataKeys(0).Value
+            End If
+
+        Else
+            if not toolingMode is nothing Then
+                Dim txtFemaleEdit As TextBox = gvData.Rows(editIndex).FindControl("txtFemaleEdit")
+                txtFemaleEdit.Text = toolingRow.Cells(1).Text
+
+                Dim hfToolingIdFemaleEdit As HiddenField = gvData.Rows(editIndex).FindControl("hfToolingIdFemaleEdit")
+                hfToolingIdFemaleEdit.Value = grvTooling.DataKeys(0).Value
+            Else
+                Dim txtFemaleAdd As TextBox = gvData.FooterRow.FindControl("txtFemaleAdd")
+                txtFemaleAdd.Text = toolingRow.Cells(1).Text
+
+                Dim hfToolingIdFemale As HiddenField = gvData.FooterRow.FindControl("hfToolingIdFemale")
+                hfToolingIdFemale.Value = grvTooling.DataKeys(0).Value
+            End If
+
+        End If
+
+        mpeMachineCode.Hide()
+    End Sub
+
+#End Region
+
+    Protected Sub btnOptimize_Click(sender As Object, e As EventArgs) Handles btnOptimize.Click
+        Response.Redirect("ProductionPlan_Optimize.aspx")
+    End Sub
+
+    Protected Sub btnCheckConflicted_Click(sender As Object, e As EventArgs) Handles btnCheckConflicted.Click
+        Try
+            Dim trProdPlanConflicts As List(Of ProductionPlanConflicted) =
+                    New ProductionPlanRepository().GetConflictedProdPlanData()
+            If (trProdPlanConflicts.Count > 0) Then
+                lblMessage.Text = trProdPlanConflicts.Count & " conflicted process found."
+
+                Session("ProdPlanConflicted.SortColumn") = "ProductionPlanProcess"
+                Session("ProdPlanConflicted.SortDirection") = "ASC"
+                Session("ProdPlanConflicted.ConflicttedListData") = trProdPlanConflicts
+
+                BindConflicted(trProdPlanConflicts)
+
+                mpeConflicted.Show()
+                updPnlConflicted.Update()
+            End If
+
+        Catch ex As Exception
+            ApplicationLogger.Error("btnCheckConflicted_Click", ex)
+            Throw
+        End Try
+    End Sub
+
+#Region "Conflicted GridView"
+
+    Private Sub BindConflicted(trProdPlanConflicts As List(Of ProductionPlanConflicted))
+        grvConflicted.DataSource = trProdPlanConflicts
+        grvConflicted.AllowPaging = True
+        grvConflicted.PageSize = 10
+        grvConflicted.DataBind()
+    End Sub
+
+    Protected Sub grvConflicted_OnSorting(sender As Object, e As GridViewSortEventArgs)
+        Try
+            If String.Compare(Session("ProdPlanConflicted.SortColumn"), e.SortExpression) = 0 Then
+                If Session("ProdPlanConflicted.SortDirection") = "ASC" Then Session("ProdPlanConflicted.SortDirection") = "DESC" Else _
+                    Session("ProdPlanConflicted.SortDirection") = "ASC"
+            End If
+            Session("ProdPlanConflicted.SortColumn") = e.SortExpression
+
+            BindConflicted(Session("ProdPlanConflicted.ConflicttedListData"))
+            mpeConflicted.Show()
+            updPnlConflicted.Update()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub grvConflicted_OnPageIndexChanging(sender As Object, e As GridViewPageEventArgs)
+        Try
+            grvConflicted.PageIndex = e.NewPageIndex
+            BindConflicted(Session("ProdPlanConflicted.ConflicttedListData"))
+            mpeConflicted.Show()
+            updPnlConflicted.Update()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnClose_OnClick(sender As Object, e As EventArgs)
+        Try
+            mpeConflicted.Hide()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+#End Region
+    Protected Sub txtFinishTimeAdd_TextChanged(sender As Object, e As EventArgs)
+        Dim prodPlanProcess As String =
+                    CType(gvData.FooterRow.FindControl("ddlProcessAdd"), DropDownList).SelectedValue
+        If prodPlanProcess = "P1" Then
+            Dim prodTimeTotal As Integer
+
+            Dim txtStartDateAdd As TextBox = gvData.FooterRow.FindControl("txtStartDateAdd")
+            Dim txtStartTimeAdd As TextBox = gvData.FooterRow.FindControl("txtStartTimeAdd")
+            Dim txtFinishDateAdd As TextBox = gvData.FooterRow.FindControl("txtFinishDateAdd")
+            Dim txtFinishTimeAdd As TextBox = gvData.FooterRow.FindControl("txtFinishTimeAdd")
+
+            Dim txtTotalTimeAdd As TextBox = gvData.FooterRow.FindControl("txtTotalTimeAdd")
+
+            Dim currentTime As DateTime = DateTime.Now
+
+            txtStartTimeAdd.Text = currentTime.ToString("HH: mm:ss")
+
+            Dim finishTime As DateTime = currentTime.AddHours(prodTimeTotal)
+            txtFinishDateAdd.Text = txtStartDateAdd.Text 'finishTime.ToString("d-MMM-yyyy")
+            txtFinishTimeAdd.Text = finishTime.ToString("HH:mm:ss")
+
+            txtFinishDateAdd.Enabled = False
+            txtFinishTimeAdd.Enabled = False
+
+            prodTimeTotal = CalculateDailyHours(txtStartTimeAdd.Text, txtFinishTimeAdd.Text)
+
+            txtTotalTimeAdd.Text = prodTimeTotal
+            txtTotalTimeAdd.Enabled = False
+        End If
+    End Sub
+
+
+End Class

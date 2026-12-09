@@ -1,0 +1,502 @@
+﻿#cssmenu ul,
+#cssmenu li,
+#cssmenu span,
+#cssmenu a {
+    margin: 0;
+    padding: 0;
+    position: relative;
+}
+
+#cssmenu {
+    line-height: 1;
+    -moz-border-radius: 5px 5px 0 0;
+    -webkit-border-radius: 5px 5px 0 0;
+    background: #000000;
+    background: -moz-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+    background: -webkit-gradient(linear, left top, left bottom, color-stop(0%, #dddddd), color-stop(100%, #d3d3d3));
+    background: -webkit-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+    background: -o-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+    background: -ms-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+    background: linear-gradient(to bottom, #dddddd 0%, #d3d3d3 100%);
+    border-bottom: 2px solid #0fa1e0;
+    width: auto;
+}
+
+    #cssmenu:after,
+    #cssmenu ul:after {
+        content: '';
+        display: block;
+        clear: both;
+    }
+
+    #cssmenu a {
+        background: #000000;
+        background: -moz-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -webkit-gradient(linear, left top, left bottom, color-stop(0%, #dddddd), color-stop(100%, #d3d3d3));
+        background: -webkit-linear-gradient(top, #333333 0%, #141414 100%);
+        background: -webkit-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -o-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -ms-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: linear-gradient(to bottom, #dddddd 0%, #d3d3d3 100%);
+        color: #000000;
+        display: block;
+        font-family: Helvetica, Arial, Verdana, sans-serif;
+        padding: 19px 20px;
+        text-decoration: none;
+    }
+
+    #cssmenu ul {
+        list-style: none;
+    }
+
+    #cssmenu > ul > li {
+        display: inline-block;
+        float: left;
+        margin: 0;
+    }
+
+    #cssmenu.align-center {
+        text-align: center;
+    }
+
+        #cssmenu.align-center > ul > li {
+            float: none;
+        }
+
+        #cssmenu.align-center ul ul {
+            text-align: left;
+        }
+
+    #cssmenu.align-right > ul {
+        float: right;
+    }
+
+    #cssmenu.align-right ul ul {
+        text-align: right;
+    }
+
+    #cssmenu > ul > li > a {
+        color: #000000;
+        font-size: 12px;
+    }
+
+    #cssmenu > ul > li:hover:after {
+        content: '';
+        display: block;
+        width: 0;
+        height: 0;
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        border-left: 10px solid transparent;
+        border-right: 10px solid transparent;
+        border-bottom: 10px solid #0fa1e0;
+        margin-left: -10px;
+    }
+
+    #cssmenu > ul > li:first-child > a {
+        -moz-border-radius: 5px 0 0 0;
+        -webkit-border-radius: 5px 0 0 0;
+    }
+
+    #cssmenu.align-right > ul > li:first-child > a,
+    #cssmenu.align-center > ul > li:first-child > a {
+        -moz-border-radius: 0;
+        -webkit-border-radius: 0;
+    }
+
+    #cssmenu.align-right > ul > li:last-child > a {
+        -moz-border-radius: 0 5px 0 0;
+        -webkit-border-radius: 0 5px 0 0;
+    }
+
+    #cssmenu > ul > li.active > a,
+    #cssmenu > ul > li:hover > a {
+        color: #000000;
+        -moz-box-shadow: inset 0 0 3px #d3d3d3;
+        -webkit-box-shadow: inset 0 0 3px #d3d3d3;
+        background: #d3d3d3;
+        background: -moz-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -webkit-gradient(linear, left top, left bottom, color-stop(0%, #262626), color-stop(100%, #d3d3d3));
+        background: -webkit-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -o-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: -ms-linear-gradient(top, #dddddd 0%, #d3d3d3 100%);
+        background: linear-gradient(to bottom, #dddddd 0%, #d3d3d3 100%);
+    }
+
+    #cssmenu .has-sub {
+        z-index: 1;
+    }
+
+        #cssmenu .has-sub:hover > ul {
+            display: block;
+        }
+
+        #cssmenu .has-sub ul {
+            display: none;
+            position: absolute;
+            width: 200px;
+            top: 100%;
+            left: 0;
+        }
+
+    #cssmenu.align-right .has-sub ul {
+        left: auto;
+        right: 0;
+    }
+
+    #cssmenu .has-sub ul li {
+        margin-bottom: -1px;
+    }
+
+        #cssmenu .has-sub ul li a {
+            background: #0fa1e0;
+            border-bottom: 1px dotted #31b7f1;
+            font-size: 12px;
+            display: block;
+            line-height: 120%;
+            padding: 10px;
+            color: #fff;
+        }
+
+        #cssmenu .has-sub ul li:hover a {
+            background: #0c7fb0;
+        }
+
+    #cssmenu ul ul li:hover > a {
+        color: #d3d3d3;
+    }
+
+    #cssmenu .has-sub .has-sub:hover > ul {
+        display: block;
+    }
+
+    #cssmenu .has-sub .has-sub ul {
+        display: none;
+        position: absolute;
+        left: 100%;
+        top: 0;
+    }
+
+    #cssmenu.align-right .has-sub .has-sub ul,
+    #cssmenu.align-right ul ul ul {
+        left: auto;
+        right: 100%;
+    }
+
+    #cssmenu .has-sub .has-sub ul li a {
+        background: #0c7fb0;
+        border-bottom: 1px dotted #31b7f1;
+    }
+
+        #cssmenu .has-sub .has-sub ul li a:hover {
+            background: #0a6d98;
+        }
+
+    #cssmenu ul ul li.last > a,
+    #cssmenu ul ul li:last-child > a,
+    #cssmenu ul ul ul li.last > a,
+    #cssmenu ul ul ul li:last-child > a,
+    #cssmenu .has-sub ul li:last-child > a,
+    #cssmenu .has-sub ul li.last > a {
+        border-bottom: 0;
+    }
+
+
+
+body {
+    background: #FFFFFF;
+    margin: 0;
+    padding: 0;
+    font-family: Arial;
+    font-size: 12px;
+    color: #555;
+    height: 100%;
+    width: 100%;
+    position: absolute;
+    bottom: 0;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+}
+
+#footer {
+    min-width: 1024px;
+    margin: 0 auto;
+    background-color: #4169E1;
+}
+
+.footer-content {
+    /**background-image: url('../Images/BackgroundImage.jpg');**/
+    background-repeat: repeat-y;
+    background-color: #FF0000;
+    padding: 20px 5px;
+}
+
+.footer-content2 {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    background-image: url('../Images/2.jpg');
+    background-size :100%;
+    background-repeat: repeat-y;
+    background-color: #0000ff;
+    padding: 20px 5px;
+    background-size: contain;
+    font-family: Arial;
+    color: White;
+    padding-left: 72px;
+}
+
+#footer p {
+    text-align: center;
+    color: #fff;
+    font-size: 12px;
+    font-family: Arial, Helvetica, sans-serif;
+    margin: 0;
+    padding: 0;
+}
+
+    #footer p a {
+        font-weight: bold;
+        color: #fff;
+    }
+
+#header {
+    padding: 0;
+    margin: 0;
+    height: 100px;
+    background-color: #0000ff;
+}
+
+#header2 {
+    padding: 0;
+    margin: 0;
+    height: 100px;
+    background-image: url('../Images/2.jpg');
+    background-repeat: repeat-y;
+    background-color: #1f08fa;
+    background-size: 100%;
+}
+
+#body {
+    background: #fff none repeat-y scroll 0 0;
+    margin: 0 auto;
+    padding: 30px 15px;
+    min-width: 1260px;
+}
+
+#container {
+    min-width: 1290px;
+    margin: 0 auto;
+    padding: 0;
+    border: 0px solid #ccc;
+}
+
+#content {
+    min-width: 1250px;
+    min-height: 375px;
+    margin: 0;
+}
+
+
+h2 {
+    color: #292727;
+    font-family: "Trebuchet MS", Arial, Helvetica, sans-serif;
+    font-size: 26px;
+    font-weight: normal;
+    letter-spacing: 0.5px;
+    padding: 0 0 5px;
+    margin: 0;
+}
+
+h3 {
+    color: #1C5A83;
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+h4 {
+    padding-bottom: 10px;
+    font-size: 15px;
+    color: #333333;
+}
+
+h5 {
+    padding-bottom: 10px;
+    font-size: 13px;
+    color: #333333;
+}
+
+fieldset {
+    display: block;
+    border: none;
+    border-top: 1px solid #dddddd;
+}
+
+    fieldset legend {
+        font-weight: bold;
+        font-size: 13px;
+        padding-right: 10px;
+        color: #999;
+    }
+
+.Hlink {
+    color: #111111;
+}
+
+.Hlink-hover {
+    color: #1C5D87;
+}
+
+.Hlink-focus {
+    outline: none;
+}
+
+.Txt {
+    padding: 5px;
+    color: #333333;
+    font-size: 13px;
+    font-family: "Trebuchet MS", Arial, Helvetica, sans-serif;
+    border: 1px solid #ccc;
+    margin-left: 4px;
+    margin-bottom: 0px;
+}
+
+.gridTxt {
+    text-align: right;
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+}
+
+.Btn {
+    border-style: none;
+    border-color: inherit;
+    border-width: medium;
+    font-family: Tahoma, Geneva, sans-serif;
+    background: #58585A;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 12px;
+    padding: 6px 10px;
+    letter-spacing: 1px;
+    width: auto;
+    overflow: visible;
+    height: 30px;
+}
+
+.Frm {
+    padding-top: 15px;
+    height: 100%;
+    width: 100%;
+}
+
+.Lbl {
+    float: left;
+    width: 150px;
+    font-family: Tahoma, Geneva, sans-serif;
+}
+
+.LblTitle {
+    float: left;
+    width: 150px;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-weight: bold;
+}
+
+.LblNoWidth {
+    float: left;
+    font-family: Tahoma, Geneva, sans-serif;
+}
+
+.Tbl {
+    width: 100%;
+    text-align: left;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 11px;
+}
+
+.Th {
+    padding: 10px 10px;
+    color: #fff;
+    background: #333333 none repeat-x scroll left top;
+}
+
+.Td {
+    padding: 10px 10px;
+    background: #ddd;
+    border-bottom: 1px solid #ffffff;
+}
+
+.GvHeader {
+    border-top: 0px none #000000;
+    border-bottom: 0px none White;
+    border-left: 0px none White;
+    border-right: 0px none White;
+    height: 27px;
+    background-color: #4169E1;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 12px;
+    color: White;
+    text-align: Center;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.GvRow {
+    border-bottom: 1px solid White;
+    border-top: 0px none White;
+    border-left: 0px none White;
+    border-right: 0px none White;
+    height: 27px;
+    background-color: White;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 11px;
+    text-align: left;
+}
+
+.GvRowAlternate {
+    border-bottom: 1px solid #ddd;
+    border-top: 0px none White;
+    border-left: 0px solid White;
+    border-right: 0px none White;
+    height: 27px;
+    background-color: #ddd;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 11px;
+    text-align: left;
+}
+
+.GvItem {
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 12px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+.GvPager {
+    border-bottom: 0px none White;
+    border-top: 0px none White;
+    border-left: 0px none White;
+    border-right: 0px none White;
+    height: 27px;
+    background-color: White;
+    font-family: Tahoma, Geneva, sans-serif;
+    font-size: 12px;
+    text-align: left;
+    text-indent: 8px;
+}
+
+.validation {
+    border-left: 5px solid #00274E;
+    font-size: 10px;
+    color: #666666;
+    font-family: verdana;
+    padding-left: 5px;
+}
+
+.template-checkbox {
+    text-align: center;
+}

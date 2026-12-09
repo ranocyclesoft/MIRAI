@@ -1,0 +1,135 @@
+﻿<%@ Page Title=".'. Integrated Business Solution .'." Language="vb" AutoEventWireup="false" MasterPageFile="~/MasterPage.Master" 
+CodeBehind="WorkingHour_View.aspx.vb" Inherits="IBS.WorkingHour_View" %>
+<%@ Register Assembly="AjaxControlToolkit" Namespace="AjaxControlToolkit" TagPrefix="ajaxToolkit" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
+
+    <script type="text/javascript">
+
+    </script>
+
+    <h2>
+        Parameter - Working Hour - View</h2>
+    <asp:UpdatePanel ID="UpdatePanel2" runat="server">
+        <ContentTemplate>
+            <asp:ValidationSummary ID="vsErrorMessage" HeaderText="Warning : " CssClass="validation"
+                DisplayMode="List" runat="server" />
+            <asp:CustomValidator ID="cvErrorMessage" runat="server" Display="None" />
+        </ContentTemplate>
+    </asp:UpdatePanel>
+    <br />
+    <fieldset>
+        <legend>Search Criteria</legend>
+        <table width="100%">
+            <tr style="height:30px;vertical-align:middle;">
+                <td width="250px" valign="bottom"><b>Working Date</b></td>
+                <td width="250px" valign="bottom"><b>Department</b></td>
+            </tr>
+            <tr style="height: 30px; vertical-align: middle;">
+                <td width="250px" valign="top">
+                    <asp:TextBox ID="txtNameSearch" MaxLength="100" CssClass="Txt" runat="server"></asp:TextBox>
+                <ajaxToolkit:CalendarExtender ID="CalendarExtender1" Format="d-MMM-yyyy" runat="server"
+                                TargetControlID="txtNameSearch" />
+                </td>
+                <td width="250px" valign="top">
+                    <asp:TextBox ID="txtCreateDate" runat="server" CssClass="Txt" MaxLength="50" 
+                        Width="150px"></asp:TextBox>
+                    
+                </td>
+            <td>&nbsp;</td>
+            </tr>
+            <tr style="height:30px;vertical-align:middle;">
+                <td >&nbsp;</td>
+            </tr>
+            <tr style="height:30px;vertical-align:middle;">
+                <td colspan="2">
+                    <asp:Button ID="btnSearch" CssClass="Btn" Text="Search" runat="server" />
+                    &nbsp;&nbsp;&nbsp;&nbsp;
+                    <asp:Button ID="btnClear" CssClass="Btn" Text="Clear" runat="server" />
+                    &nbsp;&nbsp;&nbsp;&nbsp;
+                    <asp:Button ID="btnNew" CssClass="Btn" Text="Create New" runat="server" />
+                </td>
+                <td>
+                  <br />
+                    <br />
+                </td>
+                <td align="right">
+                    <asp:Button ID="btnExport" CssClass="Btn" Text="Export" runat="server" />
+                    <br />
+                    <br />
+                </td>
+            </tr>
+        </table>
+    </fieldset>
+    <br />
+    <fieldset>
+        <legend>List Of Data</legend>
+        <asp:UpdatePanel ID="UpdatePanel1" runat="server">
+            <ContentTemplate>
+                <asp:GridView ID="gvData" runat="server" Width="100%" DataKeyNames="Pk_MsWorkingHour" AllowSorting="True"
+                    AutoGenerateColumns="False" HorizontalAlign="Center" PageSize="50" EmptyDataText="No Data Available">
+                    <RowStyle CssClass="GvRow" VerticalAlign="Middle" />
+                    <HeaderStyle CssClass="GvHeader" ForeColor="White" VerticalAlign="Middle" />
+                    <AlternatingRowStyle CssClass="GvRowAlternate" />
+                    <PagerStyle CssClass="GvPager" />
+                    <Columns>
+                        <asp:BoundField ItemStyle-CssClass="GvItem" ItemStyle-Width="200px" Visible="false"
+                            DataField="Pk_MsWorkingHour" SortExpression="Pk_MsWorkingHour" HeaderText="Pk">
+                            <ItemStyle CssClass="GvItem" Width="200px" />
+                        </asp:BoundField>
+                        <asp:BoundField ItemStyle-CssClass="GvItem" ItemStyle-Width="200px" DataField="WorkingDate"
+                            SortExpression="WorkingDate" HeaderText="Date" 
+                            DataFormatString="{0:dd-MMM-yyyy}">
+                            <ItemStyle CssClass="GvItem" Width="200px" />
+                        </asp:BoundField>
+                        <asp:BoundField ItemStyle-CssClass="GvItem" ItemStyle-Width="200px" DataField="DepartmentName"
+                            SortExpression="DepartmentName" HeaderText="Department">
+                            <ItemStyle CssClass="GvItem" Width="200px" />
+                        </asp:BoundField>
+                        <asp:CommandField ControlStyle-Width="50px" ItemStyle-HorizontalAlign="Center" SelectText="View"
+                            ShowSelectButton="true" >
+                        <ControlStyle Width="50px" />
+                        <ItemStyle HorizontalAlign="Center" />
+                        </asp:CommandField>
+                        <asp:CommandField ItemStyle-HorizontalAlign="Center" ShowEditButton="true" EditText="Edit"
+                            ControlStyle-Width="50px">
+                            <ControlStyle Width="50px" />
+                            <ItemStyle HorizontalAlign="Center" />
+                        </asp:CommandField>
+                        <asp:CommandField ItemStyle-HorizontalAlign="Center" ShowDeleteButton="true" DeleteText="Delete"
+                            ControlStyle-Width="50px">
+                            <ControlStyle Width="50px" />
+                            <ItemStyle HorizontalAlign="Center" />
+                        </asp:CommandField>
+                    </Columns>
+                </asp:GridView>
+         </ContentTemplate>
+    </asp:UpdatePanel>
+        <br />
+        <asp:UpdatePanel ID="UpdatePanel3" runat="server">
+            <ContentTemplate>
+                <table>
+                    <tr align="right">
+                        <td>
+                            <asp:Button ID="btnFirst" CssClass="Btn" runat="server" Text="First" />
+                        </td>
+                        <td>
+                            <asp:Button ID="btnPrevious" CssClass="Btn" runat="server" Text="Previous" />
+                        </td>
+                        <td>
+                            <asp:TextBox ID="txtCurrentPage" Width="30px" CssClass="Txt" runat="server"></asp:TextBox>
+                            <asp:Label ID="lblTotalPage" runat="server" Text="Label"></asp:Label>
+                            <asp:Button ID="btnGo" CssClass="Btn" runat="server" Text="Go" />
+                        </td>
+                        <td>
+                            <asp:Button ID="btnNext" CssClass="Btn" runat="server" Text="Next" />
+                        </td>
+                        <td>
+                            <asp:Button ID="btnLast" CssClass="Btn" runat="server" Text="Last" />
+                        </td>
+                    </tr>
+                </table>
+            </ContentTemplate>
+        </asp:UpdatePanel>
+    </fieldset>
+
+</asp:Content>

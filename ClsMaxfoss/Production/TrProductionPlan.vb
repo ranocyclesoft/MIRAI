@@ -1,0 +1,41 @@
+﻿Public Class TrProductionPlan
+    Property Pk_TrProductionPlan As Long
+    Property ProductionPlanCode As String
+    Property ProductionPlanDate As DateTime
+    Property Fk_MsPlant As Long
+    Property ProductionPlanType As String
+    Property ProductionPlanProcess As String
+    Property Fk_TrSalesOrder As Long
+    Property WorkOrderCode As String
+    Property Fk_MsCustomer As Long
+    Property Fk_MsItem As Long
+    Property Fk_MsMaterial As Long
+    Property Stock As Integer
+    Property Quantity As Integer
+    Property Fk_UomQuantity As Long
+    Property Fk_MsMaleTooling As Long
+    Property Fk_MsFemaleTooling As Long
+    Property Fk_MsSteamChamber As Long
+    Property Fk_MsMachine As Long
+    Property Cavity As Integer
+    Property CycleTime As Integer
+    Property ProdPlanStartDateTime As DateTime
+    Property ProdPlanFinishDateTime As DateTime
+    Property TotalTime As String
+    Property DeliveryDate As DateTime
+    Property Remarks As String
+    Property Fk_CreatorUser As Long
+    Property CreatorDate As DateTime
+    Property Fk_EditorUser As Long
+    Property LastEditorDate As DateTime
+    Property isActive As Boolean
+    Property isEdited As Integer
+    Property Status As Boolean
+    Property StatusActual As Boolean
+    Property Optimized As Boolean
+    Property isDeleted As Boolean
+
+    Property StockWH As Long
+    Property StockSO As Long
+    Property StockWP As Long
+End Class

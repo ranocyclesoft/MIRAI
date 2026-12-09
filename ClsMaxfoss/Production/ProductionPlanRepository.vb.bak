@@ -1,0 +1,265 @@
+﻿Imports System.Text
+Imports Dapper
+
+Public Class ProductionPlanRepository
+    Inherits MaxfosContext
+
+    Public Function GetProductionPlan(searchCriteria As ProductionPlanSearchCriteria, ByRef errorMsg As String) _
+        As List(Of ProductionPlanModel)
+        Try
+            Dim filter As String = searchCriteria.GetXmlFilter()
+
+            Dim query As String = "ProductionPlan_RetrieveAll"
+            Dim param As New DynamicParameters
+            param.Add("@SearchTerm", filter)
+            param.Add("@currentPage", searchCriteria.CurrentPage)
+            param.Add("@sortColumn", searchCriteria.SortColumn)
+            param.Add("@sortOrder", searchCriteria.SortOrder)
+            param.Add("@creatorUserId", searchCriteria.FkCreatorUserId)
+
+            Using db As IDbConnection = Connection
+                Return db.Query (Of ProductionPlanModel)(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+        Catch ex As Exception
+            ApplicationLogger.Error("GetProductionPlan", ex)
+            Return New List(Of ProductionPlanModel)
+        End Try
+    End Function
+
+    Public Shared Sub UpdateProductionPlanCounter(plantName As String)
+        Try
+            Dim sqlQuery As String
+
+            If plantName = "Bitung" Then
+                sqlQuery =
+                    "update ms_counter set Counter = counter + 1 WHERE MODULE = 'Production Plan' and Fk_Plant = 1 "
+            ElseIf plantName = "Karawang" Then
+                sqlQuery =
+                    "update ms_counter set Counter = counter + 1 WHERE MODULE = 'Production Plan' and Fk_Plant = 2 "
+            End If
+
+            Using db As IDbConnection = Connection
+                db.Execute(sqlQuery)
+            End Using
+        Catch ex As Exception
+            ApplicationLogger.Error("UpdateProductionPlanCounter", ex)
+        End Try
+    End Sub
+
+    Public Shared Sub UpdateWorkingOrderCounter(plantName As String)
+        Try
+            Dim sqlQuery As String
+
+            If plantName = "Bitung" Then
+                sqlQuery = "update ms_counter set Counter = counter + 1 WHERE MODULE = 'Work Order' and Fk_Plant = 1 "
+            ElseIf plantName = "Karawang" Then
+                sqlQuery = "update ms_counter set Counter = counter + 1 WHERE MODULE = 'Work Order' and Fk_Plant = 2 "
+            End If
+
+            Using db As IDbConnection = Connection
+                db.Execute(sqlQuery)
+            End Using
+        Catch ex As Exception
+            ApplicationLogger.Error("UpdateProductionPlanCounter", ex)
+        End Try
+    End Sub
+
+    Public Function RetrieveSalesOrderAll(searchCriteria As SoPpicSearchCriteria, ByRef strErrorMessage As String) _
+        As List(Of SalesOrderPPICModel)
+        Try
+            Dim query As String = "SalesOrderPPICPopUpAll_RetrieveAll"
+            Dim param As New DynamicParameters
+
+            param.Add("@sortColumn", searchCriteria.SortColumn)
+            param.Add("@sortOrder", searchCriteria.SortOrder)
+            param.Add("@SearchValue", searchCriteria.SearchValue)
+
+            Using db As IDbConnection = Connection
+                Return db.Query (Of SalesOrderPPICModel)(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+        Catch ex As Exception
+            ApplicationLogger.Error("RetrieveSalesOrderAll", ex)
+            Return New List(Of SalesOrderPPICModel)
+        End Try
+    End Function
+
+    Public Shared Function CheckConflicted(trProdPlan As TrProductionPlan, ByRef strErrorMessage As String) As Integer
+        Try
+            Dim query As String = "ProductionPlan_CheckConflicted"
+            Dim param As New DynamicParameters
+
+            param.Add("@ProdPlanStartDateTime", trProdPlan.ProdPlanStartDateTime)
+            param.Add("@ProdPlanFinishDateTime", trProdPlan.ProdPlanFinishDateTime)
+            param.Add("@Process", trProdPlan.ProductionPlanProcess)
+            param.Add("@Machine", trProdPlan.Fk_MsMachine)
+
+            Using db As IDbConnection = Connection
+                Return db.ExecuteScalar(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+        Catch ex As Exception
+            ApplicationLogger.Error("CheckConflicted", ex)
+            Return - 1
+        End Try
+    End Function
+
+    Public Shared Function CreateProductionPlan(trProdPlan As TrProductionPlan, ByRef strErrorMessage As String) _
+        As Boolean
+        Try
+            Dim query As String = "ProductionPlan_Insert"
+            Dim param As New DynamicParameters
+
+            param.Add("@ProductionPlanCode", trProdPlan.ProductionPlanCode)
+            param.Add("@ProductionPlanDate", trProdPlan.ProductionPlanDate)
+            param.Add("@Plant", trProdPlan.Fk_MsPlant)
+            param.Add("@ProductionPlanType", trProdPlan.ProductionPlanType)
+            param.Add("@ProductionPlanProcess", trProdPlan.ProductionPlanProcess)
+            param.Add("@SalesOrder", trProdPlan.Fk_TrSalesOrder)
+            param.Add("@WorkOrderCode", trProdPlan.WorkOrderCode)
+            param.Add("@Customer", trProdPlan.Fk_MsCustomer)
+            param.Add("@Item", trProdPlan.Fk_MsItem)
+            param.Add("@Material", trProdPlan.Fk_MsMaterial)
+            param.Add("@Stock", trProdPlan.Stock)
+            param.Add("@Quantity", trProdPlan.Quantity)
+            param.Add("@UomQuantity", trProdPlan.Fk_UomQuantity)
+            param.Add("@MaleTooling", trProdPlan.Fk_MsMaleTooling)
+            param.Add("@FemaleTooling", trProdPlan.Fk_MsFemaleTooling)
+            param.Add("@SteamChamber", trProdPlan.Fk_MsSteamChamber)
+            param.Add("@Machine", trProdPlan.Fk_MsMachine)
+            param.Add("@Cavity", trProdPlan.Cavity)
+            param.Add("@CycleTime", trProdPlan.CycleTime)
+            param.Add("@ProdPlanStartDateTime", trProdPlan.ProdPlanStartDateTime)
+            param.Add("@ProdPlanFinishDateTime", trProdPlan.ProdPlanFinishDateTime)
+            param.Add("@TotalTime", trProdPlan.TotalTime)
+            param.Add("@DeliveryDate", trProdPlan.DeliveryDate)
+            param.Add("@Remarks", trProdPlan.Remarks)
+            param.Add("@PIC", trProdPlan.Fk_CreatorUser)
+
+            Using db As IDbConnection = Connection
+                Return db.ExecuteScalar(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+            Return True
+        Catch ex As Exception
+            strErrorMessage = ex.Message & "<br/>" & ex.StackTrace
+            ApplicationLogger.Error("CreateProductionPlan", ex)
+            Return False
+        End Try
+    End Function
+
+    Public Function GetProductionPlanModelById(pkId As long) As ProductionPlanModel
+        Try
+            Dim query As String = "ProductionPlan_RetrieveByPk"
+            Dim param As New DynamicParameters
+            param.Add("@Pk", pkid)
+
+            Using db As IDbConnection = Connection
+                Return db.Query (Of ProductionPlanModel)(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+        Catch ex As Exception
+            ApplicationLogger.Error("GetProductionPlanById", ex)
+            Return New ProductionPlanModel
+        End Try
+    End Function
+
+    Public Function GetProductionPlanById(pkId As Long) As TrProductionPlan
+        Try
+            Dim query As String = "SELECT * FROM Tr_ProductionPlan WHERE Pk_TrProductionPlan = @PkId"
+            Dim param As New DynamicParameters
+            param.Add("@PkId", pkid)
+
+            Using db As IDbConnection = Connection
+                Return db.Query (Of TrProductionPlan)(query, param, commandType := CommandType.Text)
+            End Using
+
+        Catch ex As Exception
+            ApplicationLogger.Error("GetProductionPlanById", ex)
+            Return New TrProductionPlan()
+        End Try
+    End Function
+
+    Public Shared Function UpdateProductionPlan(trProdPlan As TrProductionPlan, ByRef strErrorMessage As String) _
+        As Boolean
+        Try
+            Dim query As String = "ProductionPlan_Edit"
+            Dim param As New DynamicParameters
+
+            param.Add("@Pk", trProdPlan.Pk_TrProductionPlan)
+            param.Add("@ProductionPlanProcess", trProdPlan.ProductionPlanProcess)
+            param.Add("@SalesOrder", trProdPlan.Fk_TrSalesOrder)
+            param.Add("@Customer", trProdPlan.Fk_MsCustomer)
+            param.Add("@Item", trProdPlan.Fk_MsItem)
+            param.Add("@Material", trProdPlan.Fk_MsMaterial)
+            param.Add("@Stock", trProdPlan.Stock)
+            param.Add("@Quantity", trProdPlan.Quantity)
+            param.Add("@UomQuantity", trProdPlan.Fk_UomQuantity)
+            param.Add("@MaleTooling", trProdPlan.Fk_MsMaleTooling)
+            param.Add("@FemaleTooling", trProdPlan.Fk_MsFemaleTooling)
+            param.Add("@SteamChamber", trProdPlan.Fk_MsSteamChamber)
+            param.Add("@Machine", trProdPlan.Fk_MsMachine)
+            param.Add("@Cavity", trProdPlan.Cavity)
+            param.Add("@CycleTime", trProdPlan.CycleTime)
+            param.Add("@ProdPlanStartDateTime", trProdPlan.ProdPlanStartDateTime)
+            param.Add("@ProdPlanFinishDateTime", trProdPlan.ProdPlanFinishDateTime)
+            param.Add("@TotalTime", trProdPlan.TotalTime)
+            param.Add("@DeliveryDate", trProdPlan.DeliveryDate)
+            param.Add("@Remarks", trProdPlan.Remarks)
+            param.Add("@PIC", trProdPlan.Fk_CreatorUser)
+
+            Using db As IDbConnection = Connection
+                Return db.ExecuteScalar(query, param, commandType := CommandType.StoredProcedure)
+            End Using
+
+            Return True
+        Catch ex As Exception
+            ApplicationLogger.Error("UpdateProductionPlan", ex)
+            strErrorMessage = ex.Message
+            Return False
+        End Try
+    End Function
+
+    Public Function GetProductionPlanBySoCode(soCode As String) As Tr_ProductionPlan
+        Try
+            dim sql as string =
+                    "SELECT a.* 
+                              FROM Tr_ProductionPlan a
+                              JOIN Tr_SalesOrderHeader b ON a.Fk_TrSalesOrder = b.PK_TrSalesOrderHeader
+                              WHERE b.SalesOrderCode = @SalesOrderCode"
+            dim params as new DynamicParameters
+            params.Add("@SalesOrderCode", soCode)
+
+            using db as IDbConnection = Connection
+                return db.Query(sql, params).FirstOrDefault()
+            End Using
+        Catch ex As Exception
+            ApplicationLogger.Error("GetProductionPlanBySoCode", ex)
+            return New Tr_ProductionPlan()
+        End Try
+    End Function
+
+    Public Function GetProductionPlanBySoCodeAndProdPlanProcess(soCode As String, prodPlanProcess As String) _
+        As TrProductionPlan
+        Try
+            dim sql as string =
+                    "SELECT a.* 
+                              FROM Tr_ProductionPlan a
+                              JOIN Tr_SalesOrderHeader b ON a.Fk_TrSalesOrder = b.PK_TrSalesOrderHeader
+                              WHERE b.SalesOrderCode = @SalesOrderCode
+                              AND a.ProductionPlanProcess = @ProductionPlanProcess"
+            dim params as new DynamicParameters
+            params.Add("@SalesOrderCode", soCode)
+            params.Add("@ProductionPlanProcess", prodPlanProcess)
+
+            using db as IDbConnection = Connection
+                return db.Query (of TrProductionPlan)(sql, params, commandType := CommandType.Text).FirstOrDefault()
+            End Using
+        Catch ex As Exception
+            ApplicationLogger.Error("GetProductionPlanBySoCodeAndProdPlanProcess", ex)
+            return New TrProductionPlan()
+        End Try
+    End Function
+End Class
+

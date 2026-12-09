@@ -1,0 +1,112 @@
+﻿<%@ Master Language="VB" AutoEventWireup="false" CodeBehind="MasterNonPage.master.vb" Inherits="IBS.MasterNonPage" %>
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head id="Head1" runat="server">
+        <title>.:. PT MAXFOS PRIMA .:.</title>
+        <link href="CSS/modal.css" rel="stylesheet" />
+        <link rel="Stylesheet" type="text/css" href="CSS/Styles.css" />
+        <link rel="Stylesheet" type="text/css" href="CSS/flexdropdown.css" />
+        <link rel="Stylesheet" type="text/css" href="CSS/popcalendar.css" />
+        <link rel="Stylesheet" type="text/css" href="CSS/calendar.css" />
+        <script language="javascript" type="text/javascript" src="Javascript/flexdropdown.js"></script>
+        <script language="javascript" type="text/javascript" src="Javascript/popcalendar.js" ></script>
+        <script language="javascript" type="text/javascript" src="Javascript/jquery.dynDateTime.min.js"></script>
+        <script language="javascript" type="text/javascript" src="Javascript/calendar-en.min.js" ></script>
+        <style type="text/css">
+            
+            .style11
+            {
+                text-align: left;
+            }
+           
+            
+            .auto-style1 {
+                width: 100%;
+            }
+           
+            
+        </style>
+    </head>
+    <body>
+        <form id="form1" class="Frm" runat="server">
+            <asp:ScriptManager ID="MyManager" runat="server">
+            </asp:ScriptManager>
+            
+            <div style="min-width: 1290px;
+	margin: 0 auto;
+	padding: 0;
+	border: 0px solid #ccc;">
+	            <div id="header2" class="header-content" >
+<table style="color: #FFFFFF;" cellpadding="0" cellspacing="0" class="auto-style1">
+                        <tr>
+                            <td rowspan="6" class="style1">
+                    <asp:Image ID="imgLogo" Width="210" Height="100" ImageAlign="Left" ImageUrl="~/Images/1.jpg" runat="server" />
+                                <%--<asp:Image ID="imgLogo2" runat="server" BorderWidth="0" Height="95" 
+                                    ImageAlign="Left" ImageUrl="~/Images/2.jpg" Width="900" />--%>
+                            </td>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td>
+                                &nbsp;</td>
+                        </tr>
+                        <tr>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td>
+                                &nbsp;</td>
+                        </tr>
+                        <tr>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td align="right">
+                                <asp:Label ID="Label1" runat="server"></asp:Label>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td align="right">
+                                <asp:Label ID="Label2" runat="server"></asp:Label>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td align="right">
+                                <asp:Label ID="Label3" runat="server"></asp:Label>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="style2">
+                                &nbsp;</td>
+                            <td>
+                                &nbsp;</td>
+                        </tr>
+                    </table>
+                </div>
+               
+                
+                <div id="body">
+		            <div id="content">
+		                <div id="container-page">
+                            <div id="container-content">
+			                    <asp:ContentPlaceHolder id="ContentPlaceHolder1" runat="server">
+                                </asp:ContentPlaceHolder>
+                            </div>
+                        </div>
+                    </div>
+    	            <div class="clear"></div>
+                </div>
+
+                <div id="footer">
+                    <div>
+                        Copyrights &copy; 2019. PT MAXFOS PRIMA. All Rights Reserved. Developed by <asp:HyperLink ID="hlCompany" NavigateUrl="http://www.cyclesoft.co.id" Target="_blank" runat="server" ForeColor="white">CycleSoft</asp:HyperLink>. Ver. 1.0.0.0
+                       
+		            </div>
+                </div>
+            </div>
+        </form>
+    </body>
+</html>
+

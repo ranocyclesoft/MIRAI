@@ -1,0 +1,34 @@
+﻿Public Class TrSalesOrderHeader
+    Public Property PK_TrSalesOrderHeader As Long
+    Public Property SalesOrderCode As String
+    Public Property SalesOrderDate As DateTime
+    Public Property PoCode As String
+    Public Property Fk_MsCustomer As Long
+    Public Property Fk_Currency As Long
+    Public Property Fk_Salesman As Long
+    Public Property PaymentTerm As String
+    Public Property TermDays As Integer
+    Public Property TotalSO As Decimal
+    Public Property PPNSO As Decimal
+    Public Property PPNValueSO As Decimal
+    Public Property GrandTotalSO As Decimal
+    Public Property DescriptionSO As String
+    Public Property CloseSO As Boolean?
+    Public Property CloseSODescription As String
+    Public Property CancelSO As Boolean?
+    Public Property CancelSODescription As String
+    Public Property CreatorPosition As Long
+    Public Property Fk_CreatorUser As Long
+    Public Property CreatorDate As DateTime
+    Public Property ApprovalStatus_SalesOrder As String
+    Public Property ApprovalLevel_SalesOrder As Integer
+    Public Property ApproverPosition_SalesOrder As Long?
+    Public Property AlternatePosition_SalesOrder As Long?
+    Public Property ApprovalRemarks_SalesOrder As String
+    Public Property ApprovalDays_SalesOrder As Integer
+    Public Property EditorPosition As Long?
+    Public Property Fk_EditorUser As Long?
+    Public Property LastEditorDate As DateTime?
+    Public Property isCreatedNextProcess As Boolean?
+    Public Property isActive As Boolean
+End Class

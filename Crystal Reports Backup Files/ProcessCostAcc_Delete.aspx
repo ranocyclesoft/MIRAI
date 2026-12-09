@@ -1,0 +1,70 @@
+﻿<%@ Page Title=".'. Integrated Business Solution .'." Language="vb" AutoEventWireup="false" MasterPageFile="~/MasterPage.Master" CodeBehind="ProcessCostAcc_Delete.aspx.vb" Inherits="IBS.ProcessCostAcc_Delete" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
+
+
+    <h2>Parameter - Manufacturing Process Cost - Delete</h2>
+    <asp:UpdatePanel ID="UpdatePanel2" runat="server">
+        <ContentTemplate>
+            <asp:ValidationSummary ID="vsErrorMessage" HeaderText="Warning : " CssClass="validation" DisplayMode="List" runat="server" />
+            <asp:CustomValidator ID="cvErrorMessage" runat="server" Display="None" />
+        </ContentTemplate>
+    </asp:UpdatePanel>
+    <br />
+    <fieldset>
+        <legend>Detail</legend>
+        <br />
+        <table width="100%">
+           <tr style="vertical-align:middle;">
+                <td width="150px"><b>MP Cost Acc Code<font color="#FF0000" size="2"> *</font></b></td>
+                <td><asp:TextBox ID="txtProcessCostAccCode" Width="400px"  runat="server" CssClass="Txt" enabled ="false"></asp:TextBox></td>
+            </tr>
+           
+            <tr style="vertical-align:middle;">
+                <td width="150px"><b>MP Cost Acc Name<font color="#FF0000" size="2"> *</font></b></td>
+                <td><asp:TextBox ID="txtProcessCostAccName" Width="400px"  runat="server" CssClass="Txt" enabled ="false"></asp:TextBox></td>
+            </tr>
+
+             <tr style="height:30px;vertical-align:middle;">
+                <td style="width: 256px" class="style1"><b>COA Code<font color="#FF0000" size="2"> *</font></b></td>
+                <td>
+                    <asp:UpdatePanel ID="UpdatePanel4" runat="server">
+                        <ContentTemplate>
+                            <asp:HiddenField ID="hfCOACode" runat="server" />
+                            <asp:TextBox ID="txtCOACode" Width="400px" runat="server" CssClass="Txt" enabled ="false"></asp:TextBox>
+                        </ContentTemplate>
+                    </asp:UpdatePanel>
+                </td>
+                </tr>
+
+                <tr style="height:30px;vertical-align:middle;">
+                <td style="width: 256px" class="style1"><b>COA Name</b></td>
+                    <td><asp:TextBox ID="txtCOAName" Width="400px" Enabled="false"
+                            runat="server" CssClass="Txt" ></asp:TextBox></td>
+            </tr>
+
+            <tr style="vertical-align:middle;">
+                <td width="150px"><b>Value<font color="#FF0000" size="2"> *</font></b></td>
+                <td><asp:TextBox ID="txtValue" Width="400px"  runat="server" CssClass="Txt" autopostback="true" enabled ="false"></asp:TextBox>        
+                </td>
+            </tr>
+
+            <tr style="vertical-align:middle;">
+                <td width="150px"><b>Date Start<font color="#FF0000" size="2"> *</font></b></td>
+                <td><asp:TextBox ID="txtDateStart" Width="200px"  runat="server" CssClass="Txt" enabled ="false"></asp:TextBox>
+                </td>
+            </tr>
+
+            <tr style="vertical-align:middle;">
+                <td width="150px"><b>Date End<font color="#FF0000" size="2"> *</font></b></td>
+                <td><asp:TextBox ID="txtDateEnd" Width="200px"  runat="server" CssClass="Txt" enabled ="false" ></asp:TextBox>
+                </td>
+            </tr>
+
+        </table>
+    </fieldset>
+    <br />
+    <asp:Button ID="btnDelete" runat="server" Text="Delete" CssClass="Btn" />
+    &nbsp;&nbsp;&nbsp;
+    <asp:Button ID="btnBack" runat="server" Text="Back" CssClass="Btn" />
+
+</asp:Content>

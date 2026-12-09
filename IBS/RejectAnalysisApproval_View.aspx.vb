@@ -1,0 +1,278 @@
+﻿Imports ClsMaxfoss
+Imports System.Data
+Imports System.IO
+Public Class RejectAnalysisApproval_View
+    Inherits System.Web.UI.Page
+    Dim strErrorMessage As String
+    Dim TotalPage As Integer
+
+    Sub GetDataSearch()
+        Try
+            Dim cRejectAnalysis As New ClsQC
+            cRejectAnalysis.SearchTermRejectAnalysis = " AND a.isActive = 1 AND a.ApprovalStatus_DataReject NOT IN ('Full Approved','Rejected') AND ((a.ApprovalPosition_DataReject = '" & Session("PkPosition") & "') OR (a.AlternatePosition_DataReject = '" & Session("PkPosition") & "' AND dbo.Alternate_Calculate(a.LastEditorDate) >= (ApprovalDays_DataReject)))"
+            cRejectAnalysis.CurrentPageRejectAnalysis = ViewState("CurrentPage")
+            cRejectAnalysis.strSearch1RejectAnalysis = ViewState("Search1")
+            cRejectAnalysis.strSearch2RejectAnalysis = ViewState("Search2")
+            cRejectAnalysis.OrderTermRejectAnalysis = ViewState("SortColumn") & " " & ViewState("SortDirection")
+            Dim dsData As New DataSet
+            If cRejectAnalysis.RetrieveRejectAnalysisApprovalSearch(dsData, strErrorMessage) Then
+                'For i As Integer = 0 To dsData.Tables(0).Rows.Count - 1
+                '    'dsData.Tables(0).Rows(i).Item("Description_PurchaseRequest") = dsData.Tables(0).Rows(i).Item("Description_PurchaseRequest").ToString.Replace("[newline]", " ")
+                '    dsData.Tables(0).Rows(i).Item("ApprovalRemarks_LeaveRequest") = dsData.Tables(0).Rows(i).Item("ApprovalRemarks_EmployeeMutasion").ToString.Replace("[newline]", " ")
+                'Next
+                Dim dvData As DataView = dsData.Tables(0).DefaultView
+                'dvData.Sort = ViewState("SortColumn") & " " & ViewState("SortDirection")
+                gvData.DataSource = dvData
+                gvData.DataBind()
+
+                TotalPage = Math.Ceiling(dsData.Tables(1).Rows(0).Item("TotalRow") / 50)
+                ViewState("TotalPage") = TotalPage
+                lblTotalPage.Text = " of " & TotalPage
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            Throw
+        End Try
+    End Sub
+
+    Sub GetData()
+        Try
+            Dim cRejectAnalysis As New ClsQC
+            cRejectAnalysis.SearchTermRejectAnalysis = " AND a.isActive = 1 AND a.ApprovalStatus_DataReject NOT IN ('Full Approved','Rejected') AND ((a.ApprovalPosition_DataReject = '" & Session("PkPosition") & "') OR (a.AlternatePosition_DataReject = '" & Session("PkPosition") & "' AND dbo.Alternate_Calculate(a.LastEditorDate) >= (ApprovalDays_DataReject)))"
+            cRejectAnalysis.CurrentPageRejectAnalysis = ViewState("CurrentPage")
+            cRejectAnalysis.OrderTermRejectAnalysis = ViewState("SortColumn") & " " & ViewState("SortDirection")
+            Dim dsData As New DataSet
+            If cRejectAnalysis.RetrieveRejectAnalysisApproval(dsData, strErrorMessage) Then
+                'For i As Integer = 0 To dsData.Tables(0).Rows.Count - 1
+                '    'dsData.Tables(0).Rows(i).Item("Description_PurchaseRequest") = dsData.Tables(0).Rows(i).Item("Description_PurchaseRequest").ToString.Replace("[newline]", " ")
+                '    dsData.Tables(0).Rows(i).Item("ApprovalRemarks_LeaveRequest") = dsData.Tables(0).Rows(i).Item("ApprovalRemarks_EmployeeMutasion").ToString.Replace("[newline]", " ")
+                'Next
+                Dim dvData As DataView = dsData.Tables(0).DefaultView
+                'dvData.Sort = ViewState("SortColumn") & " " & ViewState("SortDirection")
+                gvData.DataSource = dvData
+                gvData.DataBind()
+
+                TotalPage = Math.Ceiling(dsData.Tables(1).Rows(0).Item("TotalRow") / 50)
+                ViewState("TotalPage") = TotalPage
+                lblTotalPage.Text = " of " & TotalPage
+            Else
+                Throw New Exception(strErrorMessage)
+            End If
+        Catch ex As Exception
+            Throw
+        End Try
+    End Sub
+
+    Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
+        Try
+            Dim cBank As New clsHRD
+            Dim dsdata1 As New DataSet
+            If Not Session("Menu") Is Nothing Then
+                Dim dsData As DataSet = Session("Menu")
+
+                For Each Row In dsData.Tables(0).Select("Link_Menu = '" & Path.GetFileName(Request.PhysicalPath).Split("_")(0) & "_View.aspx'")
+                    If Not Row.Item("isView_GroupAccess") Then
+                        Response.Redirect("home.aspx")
+                    Else
+                        If Not Page.IsPostBack Then
+                            'TextBox1.Attributes.Add("readonly", "readonly")
+
+                            Dim cAuditTrail As New ClsQC
+                            cAuditTrail.PICByRejectAnalysis = Session("UserPK")
+                            cAuditTrail.PICDateRejectAnalysis = Date.Now
+                            cAuditTrail.PageRejectAnalysis = Path.GetFileName(Request.PhysicalPath).Split("_")(0) & "_View.aspx"
+                            cAuditTrail.DescriptionRejectAnalysis = "Accessing Page " & Path.GetFileName(Request.PhysicalPath)
+                            If Not cAuditTrail.CreateAccessTrailRejectAnalysis(strErrorMessage) Then
+                                Throw New Exception(strErrorMessage)
+                            End If
+                        End If
+                    End If
+                Next
+            Else
+                Response.Redirect("default.aspx")
+            End If
+
+            If Not Page.IsPostBack Then
+                ViewState("CurrentPage") = 1
+                txtCurrentPage.Text = "1"
+                ViewState("SortColumn") = "RejectDate"
+                ViewState("SortDirection") = "Desc"
+                GetData()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_PageIndexChanging(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewPageEventArgs) Handles gvData.PageIndexChanging
+        Try
+            gvData.PageIndex = e.NewPageIndex
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_SelectedIndexChanging(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewSelectEventArgs) Handles gvData.SelectedIndexChanging
+        Try
+            gvData.SelectedIndex = e.NewSelectedIndex
+            Session("RejectAnalysisApproval_Detail.Pk") = ""
+            Session("RejectAnalysisApproval_Detail.Pk") = gvData.SelectedDataKey.Item(0)
+
+            Response.Redirect("RejectAnalysisApproval_Detail.aspx")
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnSearch_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnSearch.Click
+        Try
+            ViewState("Search1") = txtNameSearch.Text
+            ViewState("Search2") = TextBox1.Text
+            ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            gvData.PageIndex = 0
+            GetDataSearch()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_Sorting(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewSortEventArgs) Handles gvData.Sorting
+        Try
+            If String.Compare(ViewState("SortColumn"), e.SortExpression) = 0 Then
+                If ViewState("SortDirection") = "ASC" Then ViewState("SortDirection") = "DESC" Else ViewState("SortDirection") = "ASC"
+            End If
+            ViewState("SortColumn") = e.SortExpression
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnFirst_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnFirst.Click
+        Try
+            ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnPrevious_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnPrevious.Click
+        Try
+            ViewState("CurrentPage") = ViewState("CurrentPage") - 1
+            If ViewState("CurrentPage") < 1 Then ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnNext_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnNext.Click
+        Try
+            ViewState("CurrentPage") = ViewState("CurrentPage") + 1
+            If ViewState("CurrentPage") > ViewState("TotalPage") Then ViewState("CurrentPage") = ViewState("TotalPage")
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnLast_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnLast.Click
+        Try
+            ViewState("CurrentPage") = ViewState("TotalPage")
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub btnGo_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnGo.Click
+        Try
+            If Not IsNumeric(txtCurrentPage.Text) Then
+                Throw New Exception("Page Number Must Be Numeric Only")
+            End If
+
+            ViewState("CurrentPage") = txtCurrentPage.Text
+            If ViewState("CurrentPage") > ViewState("TotalPage") Then ViewState("CurrentPage") = ViewState("TotalPage")
+            If ViewState("CurrentPage") < 1 Then ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = ViewState("CurrentPage")
+            If ViewState("Search1") Is Nothing And ViewState("Search2") Is Nothing Then
+                GetData()
+            Else
+                GetDataSearch()
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Protected Sub gvData_RowDataBound(ByVal sender As Object, ByVal e As System.Web.UI.WebControls.GridViewRowEventArgs) Handles gvData.RowDataBound
+        Try
+            If e.Row.RowType = DataControlRowType.DataRow Then
+                If e.Row.Cells(4).Text = "Pending" Then 'Or e.Row.Cells(5).Text = "Rejected" Or e.Row.Cells(5).Text = "In Approval" Then
+                    e.Row.Cells(6).Enabled = False
+                    'e.Row.Cells(9).Enabled = False
+                End If
+            End If
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+
+    Private Sub btnClear_Click(sender As Object, e As EventArgs) Handles btnClear.Click
+        Try
+            txtNameSearch.Text = ""
+            TextBox1.Text = ""
+            ViewState("CurrentPage") = 1
+            txtCurrentPage.Text = "1"
+            ViewState("SortColumn") = "RejectDate"
+            ViewState("SortDirection") = "Desc"
+            GetData()
+        Catch ex As Exception
+            cvErrorMessage.IsValid = False
+            cvErrorMessage.ErrorMessage = ex.Message
+        End Try
+    End Sub
+End Class

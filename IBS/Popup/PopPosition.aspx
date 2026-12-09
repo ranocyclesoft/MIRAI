@@ -1,0 +1,82 @@
+﻿<%@ Page Language="vb" AutoEventWireup="false" CodeBehind="PopPosition.aspx.vb" Inherits="IBS.PopPosition" %>
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head id="Head1" runat="server">
+    <title>Select Position</title>
+    <link rel="Stylesheet" type="text/css" href="~/CSS/Styles.css" />
+
+    <script type="text/javascript" language="javascript">
+        function SetPositionValue(ctrl1, ctrl2, val1, val2) {
+            window.opener.getPositionValue(ctrl1, ctrl2, val1, val2);
+            window.close();
+        }
+    </script>
+    <style type="text/css">
+        .style1 {
+            width: 302px;
+        }
+
+        .style2 {
+            width: 97px;
+        }
+    </style>
+</head>
+<body>
+    <form id="form1" runat="server">
+        <div>
+            <asp:ValidationSummary ID="vsErrorMessage" HeaderText="Warning : " CssClass="validation" DisplayMode="List" runat="server" />
+            <asp:CustomValidator ID="cvErrorMessage" runat="server" Display="None" />
+            <br />
+            <table width="100%">
+                <tr>
+                    <td class="style2">Search Criteria</td>
+                    <td class="style1">
+                        <asp:DropDownList ID="ddlSearhBy" runat="server" CssClass="comboBox">
+                            <asp:ListItem Value="0">- All -</asp:ListItem>
+                            <asp:ListItem Value="1">Position Code</asp:ListItem>
+                            <asp:ListItem Value="2">Position Name</asp:ListItem>
+                        </asp:DropDownList>
+                        &nbsp;<asp:TextBox ID="txtSearchBy" runat="server" CssClass="Txt"></asp:TextBox>
+                    </td>
+                    <td>
+                        <asp:Button ID="btnSearch" runat="server" CssClass="Btn" Text="Search" />
+                    </td>
+                </tr>
+                <tr>
+                    <td class="style2">&nbsp;</td>
+                    <td class="style1">&nbsp;</td>
+                    <td>&nbsp;</td>
+                </tr>
+            </table>
+            <asp:GridView ID="gvData" runat="server" Width="100%"
+                DataKeyNames="Pk_MsPosition,PositionCode,PositionName" AllowSorting="True"
+                AutoGenerateColumns="False" HorizontalAlign="Center" AllowPaging="True"
+                EmptyDataText="No Data Available">
+                <rowstyle cssclass="GvRow" verticalalign="Middle" />
+                <headerstyle cssclass="GvHeader" forecolor="White" verticalalign="Middle" />
+                <alternatingrowstyle cssclass="GvRowAlternate" />
+                <pagerstyle cssclass="GvPager" />
+                <columns>
+                    <asp:BoundField ItemStyle-CssClass="GvItem" DataField="PositionCode"
+                        SortExpression="PositionCode" HeaderText="Position Code">
+                        <itemstyle cssclass="GvItem"></itemstyle>
+                    </asp:BoundField>
+                    <asp:BoundField ItemStyle-CssClass="GvItem" DataField="PositionName"
+                        SortExpression="PositionName" HeaderText="Position Name">
+                        <itemstyle cssclass="GvItem"></itemstyle>
+                    </asp:BoundField>
+                    <asp:CommandField ItemStyle-HorizontalAlign="Center" ShowSelectButton="true"
+                        SelectText="Select" ControlStyle-Width="35px">
+                        <controlstyle width="35px"></controlstyle>
+
+                        <itemstyle horizontalalign="Center"></itemstyle>
+                    </asp:CommandField>
+                </columns>
+            </asp:GridView>
+        </div>
+    </form>
+</body>
+</html>
+
