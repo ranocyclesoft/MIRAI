@@ -13905,7 +13905,6 @@ returnnext:
             Next
 
             If DTMC.Rows.Count > 0 Then
-                Dim filterExpression As String = ""
                 'looping sebanyak jumlah mesin
                 For Each McRow As DataRow In DTMC.Rows
                     Dim mcx_ As String = McRow("MC").ToString
@@ -13931,9 +13930,11 @@ returnnext:
                         DTPerMC.DefaultView.RowFilter = "ProductionPlanProcess = 'P1'"
                         DTProcessP1 = DTPerMC.DefaultView.ToTable()
 
-                        'get time P4/p5
-                        filterExpression = "ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'"
-                        RowProcessP4_P5 = DTPerMC.Select(filterExpression, "ProdPlanStartDateTime ASC")
+                        DTPerMC.DefaultView.RowFilter = "ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'"
+                        DTP4P5 = DTPerMC.DefaultView.ToTable()
+                        DTP4P5.DefaultView.Sort = "ProdPlanStartDateTime ASC"
+
+                        RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray()
 
                         ' Lalu DTProces Loop
                         If DTProcessP1.Rows.Count > 0 Then
@@ -14075,7 +14076,7 @@ returnnext:
                                                             TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
                                                             TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
                                                             RowProcessP4_P5(0).Delete()
-                                                            RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+                                                            RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
 
                                                             'Merge P2
                                                             'cek starttime next P4/P5 
@@ -14148,81 +14149,16 @@ returnnext:
                                                             End If
                                                         Else
                                                             If RowProcessP4_P5.Length > 0 Then
-                                                                If Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) > Convert.ToDateTime(NewStartDate + " " + NewStartTime) AndAlso Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) < Convert.ToDateTime(NewFinishDate + " " + NewFinishTime) Then
-                                                                    'MsgBox("Masuk Split")
-                                                                    isSplit = True
-                                                                    NewFinishDate = RowProcessP4_P5(0)("StartDate").ToString
-                                                                    NewFinishTime = RowProcessP4_P5(0)("StartTime").ToString
-                                                                    'new total time P2 split
-                                                                    Dim to_dateTime As DateTime = Convert.ToDateTime(NewFinishDate + " " + NewFinishTime)
-                                                                    Dim from_dateTime As DateTime = Convert.ToDateTime(NewStartDate + " " + NewStartTime)
-                                                                    Dim total_Time As Double = (to_dateTime - from_dateTime).TotalSeconds
-                                                                    If total_Time >= CInt(foundRowsP2(0)("CycleTime").ToString) Then
-                                                                        vshours = (to_dateTime - from_dateTime).Hours
-                                                                        vsmunite = (to_dateTime - from_dateTime).Minutes
-                                                                        vsseconds = If((to_dateTime - from_dateTime).Seconds >= 60, 60, 0) 'If(dt.Second >= 30, 30, 0)
-                                                                        Dim totalhour As String = (IIf(Len(vshours.ToString()) = 1, "0" & vshours.ToString(), vshours.ToString()) + ":" + IIf(Len(vsmunite.ToString()) = 1, "0" & vsmunite.ToString(), vsmunite.ToString()) + ":" + IIf(Len(vsseconds.ToString()) = 1, "0" & vsseconds.ToString(), vsseconds.ToString()))
-                                                                        NewTotalTime = totalhour
-                                                                        ' convert totalhour to second
-                                                                        Dim vTotalTime As Array = totalhour.Split(":")
-                                                                        vshours = vTotalTime(0)
-                                                                        vsmunite = vTotalTime(1)
-                                                                        vsseconds = vTotalTime(2)
-
-                                                                        TS = New TimeSpan(0, vshours, vsmunite, vsseconds)
-
-                                                                        Dim res As Decimal = Convert.ToDouble(TS.TotalSeconds) / Convert.ToInt64(foundRowsP2(xP2)("CycleTime").ToString)
-
-                                                                        NewQty = res * Convert.ToInt64(foundRowsP2(xP2)("Cavity").ToString)
-
-                                                                        NewQty2 = NewQty2 - NewQty
-                                                                        QtyMergeBawah = NewQty2
-                                                                        ' hitung ulang time berdasarkan qty 
-                                                                        Dim ReturnCalcutale As String = productionRepo.CalculateTimePPIC("P2", NewQty, CInt(foundRowsP2(xP2)("Cavity").ToString), CInt(foundRowsP2(xP2)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
-
-                                                                        ArrayTotalTime = ReturnCalcutale.Split("|")
-                                                                        If ArrayTotalTime.Length > 0 Then
-                                                                            NewTotalTime = ArrayTotalTime(0).ToString()
-                                                                            NewFinishDate = ArrayTotalTime(1).ToString()
-                                                                            NewFinishTime = ArrayTotalTime(2).ToString()
-                                                                        End If
-                                                                        'insert P2 1
-#Region "insert P2 1"
-                                                                        InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty, NewStartDate, NewStartTime, NewFinishDate, NewFinishTime, NewTotalTime)
-#End Region
-
-                                                                        NewQty = NewQty2
-                                                                        QtyMerge = NewQty
-                                                                        LastProces = "P2"
-                                                                        'lalu insert P5
-                                                                        InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
-                                                                        NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        RowProcessP4_P5(0).Delete()
-                                                                        RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
-
-                                                                        ' hitung ulang time berdasarkan qty 
-                                                                        ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty2, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
-                                                                        ArrayTotalTime = ReturnCalcutale2.Split("|")
-                                                                        If ArrayTotalTime.Length > 0 Then
-                                                                            NewTotalTime = ArrayTotalTime(0).ToString()
-                                                                            NewFinishDate = ArrayTotalTime(1).ToString()
-                                                                            NewFinishTime = ArrayTotalTime(2).ToString()
-                                                                        End If
-
-                                                                        TempStartDateP2 = TempFinishDateP4_P5
-                                                                        TempStartTimeP2 = TempFinishTimeP4_P5
-                                                                    End If
-                                                                Else
-
-                                                                    'Setelah insert P1, cek dahulu jarak P2 dengan P1
-                                                                    If Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) > Convert.ToDateTime(NewStartDate + " " + NewStartTime) Then
-
-                                                                        'cari kondisi untuk merge ke atas, yaitu jika antara finishtime P2 dan starttime P4 ada waktu sisa
-                                                                        Dim from_dateTime As DateTime = Convert.ToDateTime(NewFinishDate + " " + NewFinishTime)
-                                                                        Dim to_dateTime As DateTime = Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString)
+                                                                'looping lg untuk hasil split dilakukan split lg jika nabrak dg P4/p5
+                                                                For xs_ As Integer = 0 To RowProcessP4_P5.Length - 1
+                                                                    If Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) > Convert.ToDateTime(NewStartDate + " " + NewStartTime) AndAlso Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) < Convert.ToDateTime(NewFinishDate + " " + NewFinishTime) Then
+                                                                        'MsgBox("Masuk Split")
+                                                                        isSplit = True
+                                                                        NewFinishDate = RowProcessP4_P5(0)("StartDate").ToString
+                                                                        NewFinishTime = RowProcessP4_P5(0)("StartTime").ToString
+                                                                        'new total time P2 split
+                                                                        Dim to_dateTime As DateTime = Convert.ToDateTime(NewFinishDate + " " + NewFinishTime)
+                                                                        Dim from_dateTime As DateTime = Convert.ToDateTime(NewStartDate + " " + NewStartTime)
                                                                         Dim total_Time As Double = (to_dateTime - from_dateTime).TotalSeconds
                                                                         If total_Time >= CInt(foundRowsP2(0)("CycleTime").ToString) Then
                                                                             vshours = (to_dateTime - from_dateTime).Hours
@@ -14237,112 +14173,205 @@ returnnext:
                                                                             vsseconds = vTotalTime(2)
 
                                                                             TS = New TimeSpan(0, vshours, vsmunite, vsseconds)
+
                                                                             Dim res As Decimal = Convert.ToDouble(TS.TotalSeconds) / Convert.ToInt64(foundRowsP2(xP2)("CycleTime").ToString)
 
-                                                                            QtyMergeAtas = res * Convert.ToInt64(foundRowsP2(xP2)("Cavity").ToString)
+                                                                            NewQty = res * Convert.ToInt64(foundRowsP2(xP2)("Cavity").ToString)
+
+                                                                            NewQty2 = NewQty2 - NewQty
+                                                                            QtyMergeBawah = NewQty2
                                                                             ' hitung ulang time berdasarkan qty 
-                                                                            ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty2 + QtyMergeAtas, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
+                                                                            Dim ReturnCalcutale As String = productionRepo.CalculateTimePPIC("P2", NewQty, CInt(foundRowsP2(xP2)("Cavity").ToString), CInt(foundRowsP2(xP2)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
+
+                                                                            ArrayTotalTime = ReturnCalcutale.Split("|")
+                                                                            If ArrayTotalTime.Length > 0 Then
+                                                                                NewTotalTime = ArrayTotalTime(0).ToString()
+                                                                                NewFinishDate = ArrayTotalTime(1).ToString()
+                                                                                NewFinishTime = ArrayTotalTime(2).ToString()
+                                                                            End If
+                                                                            'insert P2 1 jika startdate sama maka update
+                                                                            Dim exists As Boolean = dt2.Select($"ProductionPlanProcess = 'P2' AND WorkOrderCode = '{wocode}' AND ProdPlanStartDateTime ='{NewStartDate + " " + NewStartTime}'").Length > 0
+                                                                            If exists Then
+                                                                                'update
+                                                                                ' hitung ulang time berdasarkan qty 
+                                                                                ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
+                                                                                ArrayTotalTime = ReturnCalcutale2.Split("|")
+                                                                                If ArrayTotalTime.Length > 0 Then
+                                                                                    NewTotalTime = ArrayTotalTime(0).ToString()
+                                                                                    NewFinishDate = ArrayTotalTime(1).ToString()
+                                                                                    NewFinishTime = ArrayTotalTime(2).ToString()
+                                                                                End If
+
+                                                                                Dim myRowP2() As DataRow
+                                                                                myRowP2 = dt2.Select("ProductionPlanProcess = 'P2' AND WorkOrderCode = '" + wocode + "' AND ProdPlanStartDateTime = '" + NewStartDate + " " + NewStartTime + "'")
+                                                                                If myRowP2.Length > 0 Then
+                                                                                    myRowP2(0)("Quantity") = NewQty
+                                                                                    myRowP2(0)("FinishDate") = NewFinishDate
+                                                                                    myRowP2(0)("FinishTime") = NewFinishTime
+                                                                                    myRowP2(0)("ProdPlanFinishDateTime") = CDate(NewFinishDate + " " + NewFinishTime)
+                                                                                    myRowP2(0)("TotalTime") = NewTotalTime
+                                                                                End If
+                                                                            Else
+#Region "insert P2 1"
+                                                                                InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty, NewStartDate, NewStartTime, NewFinishDate, NewFinishTime, NewTotalTime)
+#End Region
+                                                                            End If
+                                                                            NewQty = NewQty2
+                                                                            QtyMerge = NewQty
+                                                                            LastProces = "P2"
+                                                                            'lalu insert P5
+                                                                            InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
+                                                                            NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            RowProcessP4_P5(0).Delete()
+                                                                            RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+
+                                                                            ' hitung ulang time berdasarkan qty 
+                                                                            ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty2, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
                                                                             ArrayTotalTime = ReturnCalcutale2.Split("|")
                                                                             If ArrayTotalTime.Length > 0 Then
                                                                                 NewTotalTime = ArrayTotalTime(0).ToString()
                                                                                 NewFinishDate = ArrayTotalTime(1).ToString()
                                                                                 NewFinishTime = ArrayTotalTime(2).ToString()
                                                                             End If
-                                                                        End If
-                                                                        'insert P2 normal
-#Region "insert P2 1"
-                                                                        InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty + QtyMergeAtas, NewStartDate, NewStartTime, NewFinishDate, NewFinishTime, NewTotalTime)
-#End Region
-                                                                        LastStartDateP2 = NewStartDate
-                                                                        LastStartTimeP2 = NewStartTime
 
-                                                                        'insert P5 normal
-                                                                        InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
-                                                                        NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        RowProcessP4_P5(0).Delete()
-                                                                        RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+                                                                            TempStartDateP2 = TempFinishDateP4_P5
+                                                                            TempStartTimeP2 = TempFinishTimeP4_P5
+                                                                        End If
                                                                     Else
-                                                                        'jika tidak ada yg nabrak maka insert dt normal
-                                                                        'cari P4/P5, jika waktu lebih dahulu P4/P4 maka insert P4/P5 first
-                                                                        InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
-                                                                        NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
-                                                                        TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
-                                                                        RowProcessP4_P5(0).Delete()
-                                                                        RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+
+                                                                        'Setelah insert P1, cek dahulu jarak P2 dengan P1
+                                                                        If Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) > Convert.ToDateTime(NewStartDate + " " + NewStartTime) Then
+
+                                                                            'cari kondisi untuk merge ke atas, yaitu jika antara finishtime P2 dan starttime P4 ada waktu sisa
+                                                                            Dim from_dateTime As DateTime = Convert.ToDateTime(NewFinishDate + " " + NewFinishTime)
+                                                                            Dim to_dateTime As DateTime = Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString)
+                                                                            Dim total_Time As Double = (to_dateTime - from_dateTime).TotalSeconds
+                                                                            If total_Time >= CInt(foundRowsP2(0)("CycleTime").ToString) Then
+                                                                                vshours = (to_dateTime - from_dateTime).Hours
+                                                                                vsmunite = (to_dateTime - from_dateTime).Minutes
+                                                                                vsseconds = If((to_dateTime - from_dateTime).Seconds >= 60, 60, 0) 'If(dt.Second >= 30, 30, 0)
+                                                                                Dim totalhour As String = (IIf(Len(vshours.ToString()) = 1, "0" & vshours.ToString(), vshours.ToString()) + ":" + IIf(Len(vsmunite.ToString()) = 1, "0" & vsmunite.ToString(), vsmunite.ToString()) + ":" + IIf(Len(vsseconds.ToString()) = 1, "0" & vsseconds.ToString(), vsseconds.ToString()))
+                                                                                NewTotalTime = totalhour
+                                                                                ' convert totalhour to second
+                                                                                Dim vTotalTime As Array = totalhour.Split(":")
+                                                                                vshours = vTotalTime(0)
+                                                                                vsmunite = vTotalTime(1)
+                                                                                vsseconds = vTotalTime(2)
+
+                                                                                TS = New TimeSpan(0, vshours, vsmunite, vsseconds)
+                                                                                Dim res As Decimal = Convert.ToDouble(TS.TotalSeconds) / Convert.ToInt64(foundRowsP2(xP2)("CycleTime").ToString)
+
+                                                                                QtyMergeAtas = res * Convert.ToInt64(foundRowsP2(xP2)("Cavity").ToString)
+                                                                                ' hitung ulang time berdasarkan qty 
+                                                                                ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty2 + QtyMergeAtas, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
+                                                                                ArrayTotalTime = ReturnCalcutale2.Split("|")
+                                                                                If ArrayTotalTime.Length > 0 Then
+                                                                                    NewTotalTime = ArrayTotalTime(0).ToString()
+                                                                                    NewFinishDate = ArrayTotalTime(1).ToString()
+                                                                                    NewFinishTime = ArrayTotalTime(2).ToString()
+                                                                                End If
+                                                                            End If
+                                                                            'insert P2 normal
+#Region "insert P2 1"
+                                                                            InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty + QtyMergeAtas, NewStartDate, NewStartTime, NewFinishDate, NewFinishTime, NewTotalTime)
+#End Region
+                                                                            LastStartDateP2 = NewStartDate
+                                                                            LastStartTimeP2 = NewStartTime
+
+                                                                            'insert P5 normal
+                                                                            InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
+                                                                            NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            RowProcessP4_P5(0).Delete()
+                                                                            RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+                                                                        Else
+                                                                            'jika tidak ada yg nabrak maka insert dt normal
+                                                                            'cari P4/P5, jika waktu lebih dahulu P4/P4 maka insert P4/P5 first
+                                                                            InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
+                                                                            NewStartDate = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            TempFinishDateP4_P5 = RowProcessP4_P5(0)("FinishDate").ToString
+                                                                            TempFinishTimeP4_P5 = RowProcessP4_P5(0)("FinishTime").ToString
+                                                                            RowProcessP4_P5(0).Delete()
+                                                                            RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
 
 #Region "insert P2"
-                                                                        'insert P2 new
-                                                                        Rowx = dt2.NewRow
+                                                                            'insert P2 new
+                                                                            Rowx = dt2.NewRow
 
-                                                                        ' Extract the cell value by column name or index
-                                                                        If Not String.IsNullOrWhiteSpace(foundRowsP2(xP2)("Pk_TrProductionPlan").ToString) Then
-                                                                            Rowx(0) = Convert.ToInt64(foundRowsP2(xP2)("Pk_TrProductionPlan").ToString)
-                                                                        End If
-                                                                        Rowx(1) = foundRowsP2(xP2)("ProductionPlanCode").ToString
-                                                                        Rowx(2) = foundRowsP2(xP2)("ProductionPlanProcess").ToString
-                                                                        Rowx(3) = foundRowsP2(xP2)("SalesOrderCode").ToString
-                                                                        Rowx(4) = foundRowsP2(xP2)("Customer").ToString
-                                                                        Rowx(5) = foundRowsP2(xP2)("ItemCode").ToString
-                                                                        Rowx(6) = foundRowsP2(xP2)("ItemName").ToString
-                                                                        Rowx(7) = foundRowsP2(xP2)("MaterialCode").ToString
-                                                                        Rowx(8) = foundRowsP2(xP2)("MaterialName").ToString
-                                                                        Rowx(9) = foundRowsP2(xP2)("Grade").ToString
-                                                                        Rowx(10) = Math.Floor(NewQty)
-                                                                        Rowx(11) = foundRowsP2(xP2)("Unit").ToString
+                                                                            ' Extract the cell value by column name or index
+                                                                            If Not String.IsNullOrWhiteSpace(foundRowsP2(xP2)("Pk_TrProductionPlan").ToString) Then
+                                                                                Rowx(0) = Convert.ToInt64(foundRowsP2(xP2)("Pk_TrProductionPlan").ToString)
+                                                                            End If
+                                                                            Rowx(1) = foundRowsP2(xP2)("ProductionPlanCode").ToString
+                                                                            Rowx(2) = foundRowsP2(xP2)("ProductionPlanProcess").ToString
+                                                                            Rowx(3) = foundRowsP2(xP2)("SalesOrderCode").ToString
+                                                                            Rowx(4) = foundRowsP2(xP2)("Customer").ToString
+                                                                            Rowx(5) = foundRowsP2(xP2)("ItemCode").ToString
+                                                                            Rowx(6) = foundRowsP2(xP2)("ItemName").ToString
+                                                                            Rowx(7) = foundRowsP2(xP2)("MaterialCode").ToString
+                                                                            Rowx(8) = foundRowsP2(xP2)("MaterialName").ToString
+                                                                            Rowx(9) = foundRowsP2(xP2)("Grade").ToString
+                                                                            Rowx(10) = Math.Floor(NewQty)
+                                                                            Rowx(11) = foundRowsP2(xP2)("Unit").ToString
 
-                                                                        Rowx(12) = foundRowsP2(xP2)("ToolingMale").ToString
-                                                                        Rowx(13) = foundRowsP2(xP2)("ToolingFemale").ToString
-                                                                        Rowx(14) = foundRowsP2(xP2)("ChamberCode").ToString
-                                                                        Rowx(15) = foundRowsP2(xP2)("MC").ToString
+                                                                            Rowx(12) = foundRowsP2(xP2)("ToolingMale").ToString
+                                                                            Rowx(13) = foundRowsP2(xP2)("ToolingFemale").ToString
+                                                                            Rowx(14) = foundRowsP2(xP2)("ChamberCode").ToString
+                                                                            Rowx(15) = foundRowsP2(xP2)("MC").ToString
 
-                                                                        Rowx(16) = foundRowsP2(xP2)("Cavity").ToString
-                                                                        Rowx(17) = foundRowsP2(xP2)("CycleTime").ToString
-                                                                        Rowx(18) = CDate(NewStartDate + " " + NewStartTime)
-                                                                        Rowx(19) = NewStartDate
-                                                                        Rowx(20) = NewStartTime
+                                                                            Rowx(16) = foundRowsP2(xP2)("Cavity").ToString
+                                                                            Rowx(17) = foundRowsP2(xP2)("CycleTime").ToString
+                                                                            Rowx(18) = CDate(NewStartDate + " " + NewStartTime)
+                                                                            Rowx(19) = NewStartDate
+                                                                            Rowx(20) = NewStartTime
 
-                                                                        Rowx(21) = CDate(NewFinishDate + " " + NewFinishTime)
-                                                                        Rowx(22) = NewFinishDate
-                                                                        Rowx(23) = NewFinishTime
-                                                                        Rowx(24) = NewTotalTime
-                                                                        Rowx(25) = foundRowsP2(xP2)("DeliveryDate").ToString
+                                                                            Rowx(21) = CDate(NewFinishDate + " " + NewFinishTime)
+                                                                            Rowx(22) = NewFinishDate
+                                                                            Rowx(23) = NewFinishTime
+                                                                            Rowx(24) = NewTotalTime
+                                                                            Rowx(25) = foundRowsP2(xP2)("DeliveryDate").ToString
 
-                                                                        Rowx(26) = foundRowsP2(xP2)("Remarks").ToString
+                                                                            Rowx(26) = foundRowsP2(xP2)("Remarks").ToString
 
-                                                                        Rowx(27) = foundRowsP2(xP2)("StockSO").ToString
-                                                                        Rowx(28) = foundRowsP2(xP2)("StockWH").ToString
-                                                                        Rowx(29) = foundRowsP2(xP2)("StockWP").ToString
+                                                                            Rowx(27) = foundRowsP2(xP2)("StockSO").ToString
+                                                                            Rowx(28) = foundRowsP2(xP2)("StockWH").ToString
+                                                                            Rowx(29) = foundRowsP2(xP2)("StockWP").ToString
 
-                                                                        Rowx(30) = Convert.ToInt64(foundRowsP2(xP2)("RowNumber").ToString)
-                                                                        Rowx(31) = foundRowsP2(xP2)("WorkOrderCode").ToString
-                                                                        Rowx(32) = foundRowsP2(xP2)("Fk_MsMaleTooling").ToString
-                                                                        Rowx(33) = foundRowsP2(xP2)("Fk_MsFemaleTooling").ToString
-                                                                        Rowx(34) = foundRowsP2(xP2)("Fk_MsSteamChamber").ToString
+                                                                            Rowx(30) = Convert.ToInt64(foundRowsP2(xP2)("RowNumber").ToString)
+                                                                            Rowx(31) = foundRowsP2(xP2)("WorkOrderCode").ToString
+                                                                            Rowx(32) = foundRowsP2(xP2)("Fk_MsMaleTooling").ToString
+                                                                            Rowx(33) = foundRowsP2(xP2)("Fk_MsFemaleTooling").ToString
+                                                                            Rowx(34) = foundRowsP2(xP2)("Fk_MsSteamChamber").ToString
 
-                                                                        dt2.Rows.Add(Rowx)
+                                                                            dt2.Rows.Add(Rowx)
 
-                                                                        TempStartDateP2 = NewFinishDate
-                                                                        TempStartTimeP2 = NewFinishTime
+                                                                            TempStartDateP2 = NewFinishDate
+                                                                            TempStartTimeP2 = NewFinishTime
 #End Region
+                                                                        End If
+
                                                                     End If
 
-                                                                End If
+                                                                    If isSplit Then
+                                                                        'insert P2 new
+                                                                        InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty, TempStartDateP2, TempStartTimeP2, NewFinishDate, NewFinishTime, NewTotalTime)
 
-                                                                If isSplit Then
-                                                                    'insert P2 new
-                                                                    InsertPlanP2(dt2, Rowx, foundRowsP2, xP2, NewQty, TempStartDateP2, TempStartTimeP2, NewFinishDate, NewFinishTime, NewTotalTime)
+                                                                        LastStartDateP2 = NewStartDate
+                                                                        LastStartTimeP2 = NewStartTime
+                                                                        TempStartDateP2 = NewFinishDate
+                                                                        TempStartTimeP2 = NewFinishTime
+                                                                        isSplit = False
 
-                                                                    LastStartDateP2 = NewStartDate
-                                                                    LastStartTimeP2 = NewStartTime
-                                                                    TempStartDateP2 = NewFinishDate
-                                                                    TempStartTimeP2 = NewFinishTime
-                                                                    isSplit = False
-                                                                End If
+                                                                    End If
+
+
+                                                                Next
                                                             Else
                                                                 'perlu kasih kondisi lg
                                                                 If QtyMergeAtas > 0 Then
@@ -14432,7 +14461,7 @@ returnnext:
                                                 NewStartTime = RowProcessP4_P5(0)("FinishTime").ToString
 
                                                 RowProcessP4_P5(x_).Delete()
-                                                RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+                                                RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
 
                                             End If
                                         Next
@@ -14516,7 +14545,7 @@ returnnext:
                             If RowProcessP4_P5.Length > 0 Then
                                 InsertPlan(dt2, Rowx, RowProcessP4_P5, 0)
                                 RowProcessP4_P5(0).Delete()
-                                RowProcessP4_P5 = DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
+                                RowProcessP4_P5 = DTP4P5.AsEnumerable().ToArray() 'DTPerMC.Select("ProductionPlanProcess = 'P4' OR ProductionPlanProcess = 'P5' AND MC = '" + mcx_ + "'")
                             End If
                         End If
 
