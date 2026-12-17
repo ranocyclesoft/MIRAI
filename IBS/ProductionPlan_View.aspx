@@ -9,7 +9,9 @@
 
     <script type="text/javascript"> 
         $(document).ready(function () {
-            $('.select2').select2();
+            callCSSCombobox();
+
+            initPlanClocks();
 
             /* setDatePicker(); */
             bindDatePicker();
@@ -17,6 +19,7 @@
             /* For qty-input on changed */
             $(document).on("change", ".qty-input", function () {
                 var currentRow = $(this).closest("tr");
+                if (!validPlanRowClocks(currentRow)) return;
                 var currentValue = $(this).val();
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentValue;
@@ -53,6 +56,7 @@
                         if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
+                        normalizePlanClock(_fTime, true);
                         _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
@@ -66,6 +70,7 @@
             $(document).on("change", ".grid-starttime", function () {
 
                 var currentRow = $(this).closest("tr");
+                if (!validPlanRowClocks(currentRow)) return;
                 var currentValue = $(this).val();
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
@@ -102,6 +107,7 @@
                         if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
+                        normalizePlanClock(_fTime, true);
                         _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
@@ -115,6 +121,7 @@
             $(document).on("change", ".grid-finishDate", function () {
 
                 var currentRow = $(this).closest("tr");
+                if (!validPlanRowClocks(currentRow)) return;
                 var currentValue = $(this).val();
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
@@ -150,6 +157,7 @@
                         if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
+                        normalizePlanClock(_fTime, true);
                         _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
@@ -163,6 +171,7 @@
             $(document).on("change", ".grid-finishtime", function () {
 
                 var currentRow = $(this).closest("tr");
+                if (!validPlanRowClocks(currentRow)) return;
                 var currentValue = $(this).val();
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
@@ -209,6 +218,7 @@
             $(document).on("change", ".grid-totaltime", function () {
 
                 var currentRow = $(this).closest("tr");
+                if (!validPlanRowClocks(currentRow)) return;
                 var currentValue = $(this).val();
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
@@ -244,7 +254,8 @@
                         const datas = response.d.split("|");
                         if (datas.length !== 2) return;
                         _fDate.value = datas[0];
-                        _fTime.value = datas[1]; 
+                        _fTime.value = datas[1];
+                        normalizePlanClock(_fTime, true);
                     },
                     error: function (xhr, status, error) {
                         console.error(error);
@@ -255,8 +266,66 @@
         });
 
 
+        // Clock time, not elapsed Total Time. Keep unrecognised input intact.
+        function planClock(value) {
+            var clock = value.trim();
+            if (!clock) return "";
+            var match = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.\d{1,7})?)?\s*(AM|PM)?$/i.exec(clock);
+            if (!match) return null;
+            var hour = +match[1], minute = +match[2], second = +(match[3] || 0);
+            if (minute > 59 || second > 59 || hour > 23) return null;
+            if (match[4]) {
+                if (hour < 1 || hour > 12) return null;
+                hour = hour % 12 + (match[4].toUpperCase() === "PM" ? 12 : 0);
+            }
+            return ("0" + hour).slice(-2) + ":" + ("0" + minute).slice(-2) + ":" + ("0" + second).slice(-2);
+        }
+
+        function validPlanDate(year, month, day) {
+            var date = new Date(0);
+            date.setUTCFullYear(year, month - 1, day);
+            return year > 0 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+        }
+
+        function normalizePlanClock(input, fromServer) {
+            var raw = input.value.trim();
+            // Some code-behind paths assign Date.Now instead of a time-only string.
+            if (fromServer) {
+                var stamp = /^(\d{1,4})([\/-])(\d{1,2})\2(\d{1,4})[ T](.+)$/.exec(raw);
+                if (stamp) {
+                    var yearFirst = stamp[1].length === 4;
+                    var year = +(yearFirst ? stamp[1] : stamp[4]);
+                    var a = +(yearFirst ? stamp[3] : stamp[1]);
+                    var b = +(yearFirst ? stamp[4] : stamp[3]);
+                    if (!validPlanDate(year, a, b) && (yearFirst || !validPlanDate(year, b, a))) return false;
+                    raw = stamp[5];
+                }
+            }
+            var clock = planClock(raw);
+            if (clock === null) return false;
+            input.value = clock;
+            return true;
+        }
+
+        function initPlanClocks() {
+            $("#<%=gvData.ClientID %> input.plan-clock").each(function () {
+                if (this.value === this.defaultValue) normalizePlanClock(this, true);
+            });
+        }
+
         function callCSSCombobox() {
-            $('.select2').select2();
+            var grid = document.getElementById('<%=gvData.ClientID %>');
+            if (grid && $.fn.select2) {
+                $(grid).find('select.select2').not('.select2-hidden-accessible').select2();
+            }
+        }
+
+        function validPlanRowClocks(row) {
+            var valid = true;
+            row.find('.grid-starttime, .grid-finishtime').each(function () {
+                if (!normalizePlanClock(this, false)) valid = false;
+            });
+            return valid;
         }
 
         function KeyPressText(id_row, text, button) {
@@ -286,7 +355,21 @@
 
         var prm = Sys.WebForms.PageRequestManager.getInstance();
 
+        // Dispose only widgets whose UpdatePanel content is about to be replaced.
+        prm.add_pageLoading(function (sender, args) {
+            var grid = document.getElementById('<%=gvData.ClientID %>');
+            if (!grid || !$.fn.select2) return;
+            var panels = args.get_panelsUpdating().concat(args.get_panelsDeleting());
+            $.each(panels, function (_, panel) {
+                $(grid).find('select.select2-hidden-accessible').filter(function () {
+                    return $.contains(panel, this);
+                }).select2('destroy');
+            });
+        });
+
         prm.add_endRequest(function () {
+            initPlanClocks();
+            callCSSCombobox();
             bindDatePicker();
         });
 
@@ -452,7 +535,7 @@
                                     </asp:TemplateField>
                                     <asp:TemplateField HeaderText="Proc">
                                         <ItemTemplate>
-                                            <asp:DropDownList runat="server" ID="ddlProcessAdd" CssClass="select2" Style="width: 100%;" ClientIDMode="Static" AutoPostBack="True" OnSelectedIndexChanged="ddlProcessAdd_OnSelectedIndexChanged">
+                                            <asp:DropDownList runat="server" ID="ddlProcessAdd" CssClass="select2" Style="width: 100%;" ClientIDMode="AutoID" AutoPostBack="True" OnSelectedIndexChanged="ddlProcessAdd_OnSelectedIndexChanged">
                                                 <asp:ListItem Value="">Select</asp:ListItem>
                                                 <asp:ListItem Value="P1">P1</asp:ListItem>
                                                 <asp:ListItem Value="P2">P2</asp:ListItem>
@@ -508,7 +591,7 @@
 
                                     <asp:TemplateField HeaderText="Product Name">
                                         <ItemTemplate>
-                                            <asp:DropDownList runat="server" ID="ddlProduct" CssClass="select2" Style="width: 200px;" ClientIDMode="Static" AutoPostBack="True" OnSelectedIndexChanged="ddlProduct_OnSelectedIndexChanged">
+                                            <asp:DropDownList runat="server" ID="ddlProduct" CssClass="select2" Style="width: 200px;" ClientIDMode="AutoID" AutoPostBack="True" OnSelectedIndexChanged="ddlProduct_OnSelectedIndexChanged">
                                             </asp:DropDownList>
                                             <asp:Label runat="server" ID="lblProduct" Visible="false" CssClass="text-center"></asp:Label>
                                             <asp:HiddenField runat="server" ClientIDMode="Static" ID="hfItemParentCode" Value='<%#Bind("ItemCode") %>' /> 
@@ -536,7 +619,7 @@
                                     <asp:TemplateField HeaderText="Code">
                                         <ItemTemplate>
 
-                                            <asp:DropDownList runat="server" ID="ddlMaterial" CssClass="select2" Style="width: 100%;" ClientIDMode="Static">
+                                            <asp:DropDownList runat="server" ID="ddlMaterial" CssClass="select2" Style="width: 100%;" ClientIDMode="AutoID">
                                             </asp:DropDownList> 
                                         </ItemTemplate>
                                     </asp:TemplateField> 
@@ -725,9 +808,9 @@
                                     </asp:TemplateField>
                                     <asp:TemplateField HeaderText="Start Time">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtStartTimeAdd" Text='<%#Bind("StartTime") %>' CssClass="Txt text-right grid-starttime" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtStartTimeAdd" Text='<%#Bind("StartTime") %>' placeholder="HH:mm:ss" CssClass="Txt plan-clock text-right grid-starttime" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
                                             <asp:Label runat="server" ID="lblStartTime" Text='<%#Bind("StartTime") %>' Visible="false"></asp:Label>
-                                            <asp:TextBox runat="server" ID="txtStartTimeEdit" Text='<%# Bind("StartTime")  %>' Visible="false" DataFormatString="{0:MM-dd-yyyy hh:mm tt}" CssClass="Txt" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtStartTimeEdit" Text='<%# Bind("StartTime")  %>' onchange="normalizePlanClock(this, false);" Visible="false" placeholder="HH:mm:ss" CssClass="Txt plan-clock" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
                                         </ItemTemplate>
                                     </asp:TemplateField>
 
@@ -742,9 +825,9 @@
 
                                     <asp:TemplateField HeaderText="Finish Time">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtFinishTimeAdd" Text='<%#Bind("FinishTime") %>' CssClass="Txt text-right grid-finishtime" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtFinishTimeAdd" Text='<%#Bind("FinishTime") %>' placeholder="HH:mm:ss" CssClass="Txt plan-clock text-right grid-finishtime" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
                                             <asp:Label runat="server" ID="lblFinishTime" Text='<%#Bind("FinishTime") %>' Visible="false"></asp:Label>
-                                            <asp:TextBox runat="server" ID="txtFinishTimeEdit" Text='<%#Bind("FinishTime") %>' Visible="false" OnTextChanged="txtFinishTimeEdit_TextChanged" AutoPostBack="true" CssClass="Txt" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtFinishTimeEdit" Text='<%#Bind("FinishTime") %>' onchange="if (!normalizePlanClock(this, false)) return false;" Visible="false" OnTextChanged="txtFinishTimeEdit_TextChanged" AutoPostBack="true" placeholder="HH:mm:ss" CssClass="Txt plan-clock" Style="width: 75px;" ClientIDMode="Static"></asp:TextBox>
                                         </ItemTemplate>
                                     </asp:TemplateField>
 

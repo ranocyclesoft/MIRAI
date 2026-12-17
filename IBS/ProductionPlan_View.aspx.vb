@@ -13966,7 +13966,7 @@ returnnext:
                                                                         End If
                                                                     Else
 
-                                                                        'Setelah insert P1, cek dahulu jarak P2 dengan P1
+                                                                        'Setelah insert P1, cek dahulu jarak P2 dengan P4/P5
                                                                         If Convert.ToDateTime(RowProcessP4_P5(0)("StartDate").ToString + " " + RowProcessP4_P5(0)("StartTime").ToString) > Convert.ToDateTime(NewStartDate + " " + NewStartTime) Then
 
                                                                             'cari kondisi untuk merge ke atas, yaitu jika antara finishtime P2 dan starttime P4 ada waktu sisa
@@ -14093,7 +14093,6 @@ returnnext:
                                                                         isSplit = False
 
                                                                     End If
-
 
                                                                 Next
                                                             Else
