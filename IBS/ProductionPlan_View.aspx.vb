@@ -410,7 +410,7 @@ Public Class ProductionPlan_View
                                 itemCode = ""
                                 IdP4 = lblPkTrProductionPlanId.Text
                             Else
-                                itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                                itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                                 itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                             End If
 
@@ -1865,7 +1865,9 @@ Public Class ProductionPlan_View
                     .SortColumn = "ItemParentCode"
                     .SearchValue = ""
                 End With
-                salesOrderList = prodPlanRepository.RetrieveItemBySO(soProdPlanModel, strErrorMessage)
+                If Not String.IsNullOrWhiteSpace(txtSalesOrderNoAdd) Then
+                    salesOrderList = prodPlanRepository.RetrieveItemBySO(soProdPlanModel, strErrorMessage)
+                End If
                 If e.Row.Cells(12).Text = "Done" Then
                     e.Row.Cells(14).Enabled = False
                 End If
@@ -1896,7 +1898,19 @@ Public Class ProductionPlan_View
                 ddlProduct.DataTextField = "ItemParentName"
                 ddlProduct.DataBind()
 
-                ddlProduct.SelectedValue = hfItemParentCode.Value
+                Dim data As DataRowView = TryCast(e.Row.DataItem, DataRowView)
+                Dim isDraft As Boolean = data IsNot Nothing AndAlso data.Row.Table.Columns.Contains("DraftChecked")
+                If isDraft Then
+                    For Each id As String In DraftHiddenIds
+                        DirectCast(e.Row.FindControl(id), HiddenField).Value = Convert.ToString(data(id))
+                    Next
+                    DirectCast(e.Row.FindControl("chkproses"), CheckBox).Checked = Not data.Row.IsNull("DraftChecked") AndAlso CBool(data("DraftChecked"))
+                    ' The markup normally renders the database timestamp, not uncommitted date text.
+                    DirectCast(e.Row.FindControl("txtStartDateAdd"), TextBox).Text = Convert.ToString(data("StartDate"))
+                    DirectCast(e.Row.FindControl("txtFinishDateAdd"), TextBox).Text = Convert.ToString(data("FinishDate"))
+                End If
+                RestorePlanSelection(ddlProduct, hfItemParentCode.Value, If(isDraft, Convert.ToString(data("ItemName")), String.Empty), isDraft)
+
 
                 Dim materialSearchModel As New MsMaterialSearchCriteriaModel
                 With materialSearchModel
@@ -1910,13 +1924,19 @@ Public Class ProductionPlan_View
 
                 Dim errMsg As String = ""
                 Dim materialRepo As New MaterialRepository
-                Dim materialList As List(Of Ms_Material) = materialRepo.GetMaterialPopUpList(materialSearchModel, errMsg)
+                Dim materialList As List(Of Ms_Material) = Nothing
+                If Not String.IsNullOrWhiteSpace(ddlProduct.SelectedValue) Then
+                    materialList = materialRepo.GetMaterialPopUpList(materialSearchModel, errMsg)
+                End If
                 If (errMsg = String.Empty) Then
                     Dim ddlMaterial As DropDownList = DirectCast(e.Row.FindControl("ddlMaterial"), DropDownList)
                     ddlMaterial.DataSource = materialList
                     ddlMaterial.DataValueField = "MaterialCode"
                     ddlMaterial.DataTextField = "MaterialName"
                     ddlMaterial.DataBind()
+                    If data IsNot Nothing AndAlso data.Row.Table.Columns.Contains("MaterialCode") Then
+                        RestorePlanSelection(ddlMaterial, Convert.ToString(data("MaterialCode")), If(isDraft, Convert.ToString(data("MaterialName")), String.Empty), isDraft)
+                    End If
                 Else
                     Throw New Exception(errMsg)
                 End If
@@ -2405,7 +2425,7 @@ Public Class ProductionPlan_View
             Dim StockWP As String = CType(grvDataRow.FindControl("lblItemStockWP"), Label).Text
 
             Dim materialCode As String = CType(grvDataRow.FindControl("ddlMaterial"), DropDownList).SelectedValue
-            Dim materialName As String = CType(grvDataRow.FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+            Dim materialName As String = SelectedPlanText(CType(grvDataRow.FindControl("ddlMaterial"), DropDownList))
             Dim materialGrade As String = CType(grvDataRow.FindControl("lblGradeAdd"), Label).Text
 
             Dim qtyadd As TextBox = CType(grvDataRow.FindControl("txtQtyAdd"), TextBox)
@@ -3484,7 +3504,7 @@ Public Class ProductionPlan_View
 
             If soNo = TryCast(dt.FindControl("txtSalesOrderNoAdd"), TextBox).Text Then
                 arrProduct.Add(TryCast(dt.FindControl("hfItemParentCode"), HiddenField).Value)
-                arrProduct.Add(TryCast(dt.FindControl("ddlProduct"), DropDownList).SelectedItem.Text)
+                arrProduct.Add(SelectedPlanText(TryCast(dt.FindControl("ddlProduct"), DropDownList)))
                 GoTo outs
             End If
         Next
@@ -4926,6 +4946,37 @@ outs:
         End Try
     End Sub
 
+    Private Shared Function GridDateText(value As String) As String
+        If String.IsNullOrWhiteSpace(value) Then Return String.Empty
+        Dim parsed As DateTime
+        If DateTime.TryParseExact(value, "dd-MMM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, parsed) OrElse
+            DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, parsed) OrElse
+            DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, parsed) Then
+            Return parsed.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture)
+        End If
+        Return value 'Leave invalid draft text available for correction.
+    End Function
+
+    Protected Sub FormatGridDates(sender As Object, e As EventArgs) Handles Me.PreRender
+        'Calculations and rebinds can overwrite Text after the initial data binding.
+        For Each row As GridViewRow In gvData.Rows
+            For Each id As String In New String() {"txtStartDateAdd", "txtStartDateEdit", "lblStartDate", "txtFinishDateAdd", "txtFinishDateEdit", "lblFinishDate"}
+                Dim field As ITextControl = TryCast(row.FindControl(id), ITextControl)
+                If field IsNot Nothing Then field.Text = GridDateText(field.Text)
+            Next
+            Dim finish As TextBox = TryCast(row.FindControl("txtFinishDateAdd"), TextBox)
+            Dim finishCal As AjaxControlToolkit.CalendarExtender = TryCast(row.FindControl("calGridFinishDate"), AjaxControlToolkit.CalendarExtender)
+            If finishCal IsNot Nothing Then
+                finishCal.Enabled = finish IsNot Nothing AndAlso finish.Visible AndAlso finish.Enabled AndAlso Not finish.ReadOnly
+            End If
+            Dim start As TextBox = TryCast(row.FindControl("txtStartDateAdd"), TextBox)
+            Dim startCal As AjaxControlToolkit.CalendarExtender = TryCast(row.FindControl("calGridStartDate"), AjaxControlToolkit.CalendarExtender)
+            If startCal IsNot Nothing Then
+                startCal.Enabled = start IsNot Nothing AndAlso start.Visible AndAlso start.Enabled AndAlso Not start.ReadOnly
+            End If
+        Next
+    End Sub
+
     <WebMethod()>
     Public Shared Function PlanServerFunction(ByVal process As String, ByVal qty As String, ByVal cav As String, ByVal ct As String, ByVal sDate As String, ByVal sTime As String, ByVal fDate As String, ByVal fTime As String, ByVal tTime As String) As String
         ' Process your logic here
@@ -5005,7 +5056,7 @@ outs:
                 End If
             End If
 
-            Return sDate + "|" + sTime + "|" + fDate + "|" + fTime + "|" + tTime
+            Return sDate + "|" + sTime + "|" + GridDateText(fDate) + "|" + fTime + "|" + tTime
         Catch ex As Exception
             Return "There are error : " & ex.Message & ", PlanServerFunction()"
         End Try
@@ -6233,7 +6284,7 @@ outs:
                                 If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                                     itemName = ""
                                 Else
-                                    itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                                    itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                                     itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                                 End If
 
@@ -6248,7 +6299,7 @@ outs:
                                 Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                                 Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                                Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                                Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                                 Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                                 Dim soNo As String = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -6885,7 +6936,7 @@ outs:
                             If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                                 itemName = ""
                             Else
-                                itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                                itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                                 itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                             End If
 
@@ -6900,7 +6951,7 @@ outs:
                             Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                             Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                            Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                            Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                             Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                             Dim soNo As String = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -7555,7 +7606,7 @@ outs:
                             If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                                 itemName = ""
                             Else
-                                itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                                itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                                 itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                             End If
 
@@ -7570,7 +7621,7 @@ outs:
                             Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                             Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                            Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                            Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                             Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                             Dim soNo As String = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -8173,7 +8224,7 @@ outs:
                                 If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                                     itemName = ""
                                 Else
-                                    itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                                    itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                                     itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                                 End If
 
@@ -8188,7 +8239,7 @@ outs:
                                 Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                                 Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                                Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                                Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                                 Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                                 Dim soNo As String = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -9143,7 +9194,7 @@ outs:
                     If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                         itemName = ""
                     Else
-                        itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                        itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                         itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                     End If
 
@@ -9158,7 +9209,7 @@ outs:
                     Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                     Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                    Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                    Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                     Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                     Dim soNo As String = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -9784,7 +9835,7 @@ outs:
                     If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                         itemName = ""
                     Else
-                        itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                        itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                         itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                     End If
 
@@ -9799,7 +9850,7 @@ outs:
                     StockWP = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                     materialCode = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                    materialName = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                    materialName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                     materialGrade = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                     soNo = IIf(DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text = "", Session("txtSalesOrderP4"), DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text)
@@ -10747,7 +10798,7 @@ returnnext:
                         If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                             itemName = ""
                         Else
-                            itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                            itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                             itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                         End If
                         Dim itemParent As MsItemParent = If(itemName = "", Nothing, ItemRepository.GetItemParentByItemCode(itemCode))
@@ -10761,7 +10812,7 @@ returnnext:
                         Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                         Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                        Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                        Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                         Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                         Dim qtyadd As TextBox = DirectCast(gvData.Rows(i).FindControl("txtQtyAdd"), TextBox)
@@ -11004,7 +11055,7 @@ returnnext:
                         If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                             itemName = ""
                         Else
-                            itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                            itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
                             itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                         End If
                         Dim itemParent As MsItemParent = If(itemName = "", Nothing, ItemRepository.GetItemParentByItemCode(itemCode))
@@ -11018,7 +11069,7 @@ returnnext:
                         Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                         Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                        Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                        Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                         Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                         Dim qtyadd As TextBox = DirectCast(gvData.Rows(i).FindControl("txtQtyAdd"), TextBox)
@@ -11619,470 +11670,143 @@ returnnext:
 
         End If
     End Sub
-    Public Sub AddNewData()
-
-
-        Try
-            Dim rowcount As Boolean = CekRowCountppic(gvData)
-
-            'If rowcount Then
-            InsertPPICPlanTemp()
-            SortGridView()
-
-            'End If
-
-            Dim dt As DataTable = New DataTable()
-            If ViewState("dt") IsNot Nothing Then
-                dt = CType(ViewState("dt"), DataTable)
-
-            Else
-                dt.Columns.Add("RowNumber")
-                dt.Columns.Add("Pk_TrProductionPlan")
-                dt.Columns.Add("ProductionPlanCode")
-                dt.Columns.Add("ProductionPlanProcess")
-                dt.Columns.Add("SalesOrderCode")
-                dt.Columns.Add("Customer")
-                dt.Columns.Add("ItemCode")
-                dt.Columns.Add("ItemName")
-                dt.Columns.Add("StockWH")
-                dt.Columns.Add("StockWP")
-                dt.Columns.Add("StockSO")
-                dt.Columns.Add("MaterialCode")
-                dt.Columns.Add("MaterialName")
-                dt.Columns.Add("Grade")
-                dt.Columns.Add("Quantity")
-                dt.Columns.Add("Unit")
-                dt.Columns.Add("ToolingMale")
-                dt.Columns.Add("Fk_MsMaleTooling")
-                dt.Columns.Add("ToolingFemale")
-                dt.Columns.Add("Fk_MsFemaleTooling")
-                'dt.Columns.Add("Pk_Chamber")
-                dt.Columns.Add("ChamberCode")
-                dt.Columns.Add("MC")
-                dt.Columns.Add("Cavity")
-                dt.Columns.Add("CycleTime")
-                dt.Columns.Add("ProdPlanStartDateTime")
-                dt.Columns.Add("StartDate")
-                dt.Columns.Add("StartTime")
-                dt.Columns.Add("ProdPlanFinishDateTime")
-                dt.Columns.Add("FinishDate")
-                dt.Columns.Add("FinishTime")
-                dt.Columns.Add("TotalTime")
-                dt.Columns.Add("DeliveryDate")
-                dt.Columns.Add("Remarks")
-                dt.Columns.Add("Action")
-                dt.Columns.Add("Fk_MsSteamChamber")
-            End If
-
-            Dim drow As DataRow = dt.NewRow()
-            drow("RowNumber") = gvData.Rows.Count + 1
-            drow("Pk_TrProductionPlan") = ""
-            drow("ProductionPlanCode") = ""
-            drow("ProductionPlanProcess") = ""
-            drow("SalesOrderCode") = ""
-            drow("WorkOrderCode") = ""
-            drow("Customer") = ""
-            drow("ItemCode") = ""
-            drow("ItemName") = ""
-            drow("StockWH") = ""
-            drow("StockWP") = ""
-            drow("StockSO") = ""
-            drow("MaterialCode") = ""
-            drow("MaterialName") = ""
-            drow("Grade") = ""
-            drow("Quantity") = ""
-            drow("Unit") = ""
-            drow("ToolingMale") = ""
-            drow("Fk_MsMaleTooling") = ""
-            drow("ToolingFemale") = ""
-            drow("Fk_MsFemaleTooling") = ""
-            drow("ChamberCode") = ""
-            drow("MC") = ""
-            drow("Cavity") = ""
-            drow("CycleTime") = ""
-            drow("ProdPlanStartDateTime") = ""
-            drow("StartDate") = ""
-            drow("StartTime") = ""
-            drow("ProdPlanFinishDateTime") = ""
-            drow("FinishDate") = ""
-            drow("FinishTime") = ""
-            drow("TotalTime") = ""
-            drow("DeliveryDate") = ""
-            drow("Remarks") = ""
-            drow("Action") = ""
-            drow("Fk_MsSteamChamber") = ""
-            dt.Rows.Add(drow)
-            ViewState("dt") = dt
-
-
-
-        Catch ex As Exception
-            cvErrorMessage.IsValid = False
-            cvErrorMessage.ErrorMessage = ex.Message
-        End Try
-    End Sub
-
-    Public Sub AddNewDataGroup()
-
-
-        Try
-            Dim rowcount As Boolean = CekRowCountppic(gvData)
-
-            'If rowcount Then
-            InsertPPICPlanTempGroup()
-            SortGridView()
-
-            'End If
-
-            Dim dt As DataTable = New DataTable()
-            If ViewState("dt") IsNot Nothing Then
-                dt = CType(ViewState("dt"), DataTable)
-
-            Else
-                dt.Columns.Add("No")
-                dt.Columns.Add("Pk_TrProductionPlan")
-                dt.Columns.Add("ProductionPlanCode")
-                dt.Columns.Add("ProductionPlanProcess")
-                dt.Columns.Add("SalesOrderCode")
-                dt.Columns.Add("Customer")
-                dt.Columns.Add("ItemCode")
-                dt.Columns.Add("ItemName")
-                dt.Columns.Add("StockWH")
-                dt.Columns.Add("StockWP")
-                dt.Columns.Add("StockSO")
-                dt.Columns.Add("MaterialCode")
-                dt.Columns.Add("MaterialName")
-                dt.Columns.Add("Grade")
-                dt.Columns.Add("Quantity")
-                dt.Columns.Add("Unit")
-                dt.Columns.Add("ToolingMale")
-                dt.Columns.Add("Fk_MsMaleTooling")
-                dt.Columns.Add("ToolingFemale")
-                dt.Columns.Add("Fk_MsFemaleTooling")
-                'dt.Columns.Add("Pk_Chamber")
-                dt.Columns.Add("ChamberCode")
-                dt.Columns.Add("MC")
-                dt.Columns.Add("Cavity")
-                dt.Columns.Add("CycleTime")
-                dt.Columns.Add("ProdPlanStartDateTime")
-                dt.Columns.Add("StartDate")
-                dt.Columns.Add("StartTime")
-                dt.Columns.Add("ProdPlanFinishDateTime")
-                dt.Columns.Add("FinishDate")
-                dt.Columns.Add("FinishTime")
-                dt.Columns.Add("TotalTime")
-                dt.Columns.Add("DeliveryDate")
-                dt.Columns.Add("Remarks")
-                dt.Columns.Add("Action")
-                dt.Columns.Add("Fk_MsSteamChamber")
-            End If
-
-            Dim drow As DataRow = dt.NewRow()
-            drow("No") = ""
-            drow("Pk_TrProductionPlan") = ""
-            drow("ProductionPlanCode") = ""
-            drow("ProductionPlanProcess") = ""
-            drow("SalesOrderCode") = ""
-            drow("WorkOrderCode") = ""
-            drow("Customer") = ""
-            drow("ItemCode") = ""
-            drow("ItemName") = ""
-            drow("StockWH") = ""
-            drow("StockWP") = ""
-            drow("StockSO") = ""
-            drow("MaterialCode") = ""
-            drow("MaterialName") = ""
-            drow("Grade") = ""
-            drow("Quantity") = ""
-            drow("Unit") = ""
-            drow("ToolingMale") = ""
-            drow("Fk_MsMaleTooling") = ""
-            drow("ToolingFemale") = ""
-            drow("Fk_MsFemaleTooling") = ""
-            drow("ChamberCode") = ""
-            drow("MC") = ""
-            drow("Cavity") = ""
-            drow("CycleTime") = ""
-            drow("ProdPlanStartDateTime") = ""
-            drow("StartDate") = ""
-            drow("StartTime") = ""
-            drow("ProdPlanFinishDateTime") = ""
-            drow("FinishDate") = ""
-            drow("FinishTime") = ""
-            drow("TotalTime") = ""
-            drow("DeliveryDate") = ""
-            drow("Remarks") = ""
-            drow("Action") = ""
-            drow("Fk_MsSteamChamber") = ""
-            dt.Rows.Add(drow)
-            ViewState("dt") = dt
-
-
-
-        Catch ex As Exception
-            cvErrorMessage.IsValid = False
-            cvErrorMessage.ErrorMessage = ex.Message
-        End Try
-    End Sub
-    Sub BindGridview()
-        If ViewState("dt") IsNot Nothing Then
-            Dim dt As DataTable = CType(ViewState("dt"), DataTable)
-
-            If (dt IsNot Nothing) AndAlso (dt.Rows.Count > 0) Then
-                gvData.Visible = True
-                gvData.DataSource = dt.Copy
-                gvData.DataBind()
-                'ViewState("dt") = Nothing
-            End If
-        End If
-        RefreshTemp()
-    End Sub
-    Protected Sub btnAddRow_Click(sender As Object, e As EventArgs)
-        AddNewData()
-        BindGridview()
-    End Sub
-    Protected Sub btnAddRowGroup_Click(sender As Object, e As EventArgs)
-        AddNewDataGroup()
-        BindGridview()
-    End Sub
-    Public Shared Function CekRowCountppic(ByRef gvdatas As GridView) As Boolean
-        Dim rows As Boolean = False
-        For i = 0 To gvdatas.Rows.Count - 1
-            Dim sono As TextBox = DirectCast(gvdatas.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox)
-            Dim prcs As DropDownList = DirectCast(gvdatas.Rows(i).FindControl("ddlProcessAdd"), DropDownList)
-            If sono.Text <> "" Or prcs.Text = "P4" Or prcs.Text = "P5" Then
-                rows = True
-            End If
+    ' Snapshot posted controls before DataBind discards the current row templates.
+    Private Function CapturePlanDraft() As DataTable
+        Dim dt As New DataTable()
+        dt.Columns.Add("RowNumber")
+        dt.Columns.Add("Pk_TrProductionPlan")
+        dt.Columns.Add("ProductionPlanCode")
+        dt.Columns.Add("ProductionPlanProcess")
+        dt.Columns.Add("SalesOrderCode")
+        dt.Columns.Add("WorkOrderCode")
+        dt.Columns.Add("Customer")
+        dt.Columns.Add("ItemCode")
+        dt.Columns.Add("ItemName")
+        dt.Columns.Add("StockWH")
+        dt.Columns.Add("StockWP")
+        dt.Columns.Add("StockSO")
+        dt.Columns.Add("MaterialCode")
+        dt.Columns.Add("MaterialName")
+        dt.Columns.Add("Grade")
+        dt.Columns.Add("Quantity")
+        dt.Columns.Add("Unit")
+        dt.Columns.Add("ToolingMale")
+        dt.Columns.Add("Fk_MsMaleTooling")
+        dt.Columns.Add("ToolingFemale")
+        dt.Columns.Add("Fk_MsFemaleTooling")
+        dt.Columns.Add("ChamberCode")
+        dt.Columns.Add("MC")
+        dt.Columns.Add("Cavity")
+        dt.Columns.Add("CycleTime")
+        dt.Columns.Add("StartDate")
+        dt.Columns.Add("StartTime")
+        dt.Columns.Add("FinishDate")
+        dt.Columns.Add("FinishTime")
+        dt.Columns.Add("TotalTime")
+        dt.Columns.Add("DeliveryDate")
+        dt.Columns.Add("Remarks")
+        dt.Columns.Add("Action")
+        dt.Columns.Add("ProdPlanStartDateTime")
+        dt.Columns.Add("ProdPlanFinishDateTime")
+        dt.Columns.Add("Fk_MsSteamChamber")
+        For Each id As String In DraftHiddenIds
+            dt.Columns.Add(id)
         Next
-        Return rows
+        dt.Columns.Add("DraftChecked", GetType(Boolean))
+        For Each gridRow As GridViewRow In gvData.Rows
+            Dim draft As DataRow = dt.NewRow()
+            draft("RowNumber") = (gridRow.RowIndex + 1).ToString(CultureInfo.InvariantCulture)
+            draft("Pk_TrProductionPlan") = DirectCast(gridRow.FindControl("lblPkTrProductionPlanId"), Label).Text
+            draft("ProductionPlanCode") = DirectCast(gridRow.FindControl("lblProductionPlanCode"), Label).Text
+            draft("ProductionPlanProcess") = DirectCast(gridRow.FindControl("ddlProcessAdd"), DropDownList).Text
+            draft("SalesOrderCode") = DirectCast(gridRow.FindControl("txtSalesOrderNoAdd"), TextBox).Text
+            draft("WorkOrderCode") = DirectCast(gridRow.FindControl("txtWO"), TextBox).Text
+            draft("Customer") = DirectCast(gridRow.FindControl("txtCustomerAdd"), TextBox).Text
+            draft("ItemCode") = DirectCast(gridRow.FindControl("ddlProduct"), DropDownList).SelectedValue
+            draft("ItemName") = SelectedPlanText(DirectCast(gridRow.FindControl("ddlProduct"), DropDownList))
+            draft("StockWH") = DirectCast(gridRow.FindControl("lblItemStockWH"), Label).Text
+            draft("StockWP") = DirectCast(gridRow.FindControl("lblItemStockWP"), Label).Text
+            draft("StockSO") = DirectCast(gridRow.FindControl("lblItemStockSO"), Label).Text
+            draft("MaterialCode") = DirectCast(gridRow.FindControl("ddlMaterial"), DropDownList).SelectedValue
+            draft("MaterialName") = SelectedPlanText(DirectCast(gridRow.FindControl("ddlMaterial"), DropDownList))
+            draft("Grade") = DirectCast(gridRow.FindControl("lblGradeAdd"), Label).Text
+            draft("Quantity") = DirectCast(gridRow.FindControl("txtQtyAdd"), TextBox).Text
+            draft("Unit") = DirectCast(gridRow.FindControl("txtUnitAdd"), TextBox).Text
+            draft("ToolingMale") = DirectCast(gridRow.FindControl("txtMaleAdd"), TextBox).Text
+            draft("Fk_MsMaleTooling") = DirectCast(gridRow.FindControl("hfToolingIdMale"), HiddenField).Value
+            draft("ToolingFemale") = DirectCast(gridRow.FindControl("txtFemaleAdd"), TextBox).Text
+            draft("Fk_MsFemaleTooling") = DirectCast(gridRow.FindControl("hfToolingIdFemale"), HiddenField).Value
+            draft("ChamberCode") = DirectCast(gridRow.FindControl("txtSChamberAdd"), TextBox).Text
+            draft("MC") = DirectCast(gridRow.FindControl("txtMcAdd"), TextBox).Text
+            draft("Cavity") = DirectCast(gridRow.FindControl("txtCavAdd"), TextBox).Text
+            draft("CycleTime") = DirectCast(gridRow.FindControl("txtCtAdd"), TextBox).Text
+            draft("StartDate") = DirectCast(gridRow.FindControl("txtStartDateAdd"), TextBox).Text
+            draft("StartTime") = DirectCast(gridRow.FindControl("txtStartTimeAdd"), TextBox).Text
+            draft("FinishDate") = DirectCast(gridRow.FindControl("txtFinishDateAdd"), TextBox).Text
+            draft("FinishTime") = DirectCast(gridRow.FindControl("txtFinishTimeAdd"), TextBox).Text
+            draft("TotalTime") = DirectCast(gridRow.FindControl("txtTotalTimeAdd"), TextBox).Text
+            draft("DeliveryDate") = DirectCast(gridRow.FindControl("txtDeliveryDateAdd"), TextBox).Text
+            draft("Remarks") = DirectCast(gridRow.FindControl("txtRemarkAdd"), TextBox).Text
+            draft("ProdPlanStartDateTime") = DirectCast(gridRow.FindControl("lblProdPlanStartDateTime"), Label).Text
+            draft("ProdPlanFinishDateTime") = DirectCast(gridRow.FindControl("lblProdPlanFinishDateTime"), Label).Text
+            draft("Fk_MsSteamChamber") = DirectCast(gridRow.FindControl("hfChamberId"), HiddenField).Value
+            For Each id As String In DraftHiddenIds
+                draft(id) = DirectCast(gridRow.FindControl(id), HiddenField).Value
+            Next
+            draft("DraftChecked") = DirectCast(gridRow.FindControl("chkproses"), CheckBox).Checked
+            dt.Rows.Add(draft)
+        Next
+        Return dt
     End Function
-    Public Sub InsertPPICPlanTemp()
 
+    Private Shared ReadOnly DraftHiddenIds As String() = {"hfPkSOId", "hfCustomerAddCode", "hfLengthTooling", "hfWidthTooling", "hfHeigthTooling", "hfMCId"}
+
+    Private Shared Sub RestorePlanSelection(list As DropDownList, value As String, caption As String, isDraft As Boolean)
+        Dim entry As ListItem = list.Items.FindByValue(value)
+        If entry Is Nothing AndAlso isDraft AndAlso (value <> String.Empty OrElse list.Items.Count > 0) Then
+            entry = New ListItem(If(String.IsNullOrEmpty(caption), value, caption), value)
+            list.Items.Insert(0, entry)
+        End If
+        If entry IsNot Nothing Then
+            list.ClearSelection()
+            entry.Selected = True
+        End If
+    End Sub
+
+    Private Shared Function SelectedPlanText(list As DropDownList) As String
+        Return If(list Is Nothing OrElse list.SelectedItem Is Nothing, String.Empty, list.SelectedItem.Text)
+    End Function
+
+    Private Sub AppendPlanDrafts(ParamArray processes As String())
         Try
-
-            Dim dt As DataTable = New DataTable
-
-            dt.Columns.Add("RowNumber")
-            dt.Columns.Add("Pk_TrProductionPlan")
-            dt.Columns.Add("ProductionPlanCode")
-            dt.Columns.Add("ProductionPlanProcess")
-            dt.Columns.Add("SalesOrderCode")
-            dt.Columns.Add("WorkOrderCode")
-
-            dt.Columns.Add("Customer")
-            dt.Columns.Add("ItemCode")
-            dt.Columns.Add("ItemName")
-            dt.Columns.Add("StockWH")
-            dt.Columns.Add("StockWP")
-
-            dt.Columns.Add("StockSO")
-            dt.Columns.Add("MaterialCode")
-            dt.Columns.Add("MaterialName")
-            dt.Columns.Add("Grade")
-            dt.Columns.Add("Quantity")
-
-            dt.Columns.Add("Unit")
-            dt.Columns.Add("ToolingMale")
-            dt.Columns.Add("Fk_MsMaleTooling")
-            dt.Columns.Add("ToolingFemale")
-            dt.Columns.Add("Fk_MsFemaleTooling")
-            dt.Columns.Add("ChamberCode")
-            dt.Columns.Add("MC")
-
-            dt.Columns.Add("Cavity")
-            dt.Columns.Add("CycleTime")
-            dt.Columns.Add("StartDate")
-            dt.Columns.Add("StartTime")
-            dt.Columns.Add("FinishDate")
-
-            dt.Columns.Add("FinishTime")
-            dt.Columns.Add("TotalTime")
-            dt.Columns.Add("DeliveryDate")
-            dt.Columns.Add("Remarks")
-            dt.Columns.Add("Action")
-
-            dt.Columns.Add("ProdPlanStartDateTime")
-            dt.Columns.Add("ProdPlanFinishDateTime")
-            dt.Columns.Add("Fk_MsSteamChamber")
-
-            For i = 0 To gvData.Rows.Count - 1
-                dt.Rows.Add()
-
-                Dim ddlProduct As DropDownList = DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList)
-                ddlProduct.Visible = True
-
-                dt.Rows(i)(0) = DirectCast(gvData.Rows(i).FindControl("lblNo"), Label).Text
-                dt.Rows(i)(1) = DirectCast(gvData.Rows(i).FindControl("lblPkTrProductionPlanId"), Label).Text
-                dt.Rows(i)(2) = DirectCast(gvData.Rows(i).FindControl("lblProductionPlanCode"), Label).Text
-                dt.Rows(i)(3) = DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList).Text 'IIf(DirectCast(gvData.Rows(i).FindControl("lblProcess"), Label).Text = "", DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList).SelectedValue, DirectCast(gvData.Rows(i).FindControl("lblProcess"), Label).Text)
-                dt.Rows(i)(4) = DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text
-
-                dt.Rows(i)(5) = DirectCast(gvData.Rows(i).FindControl("txtWO"), TextBox).Text
-
-                dt.Rows(i)(6) = DirectCast(gvData.Rows(i).FindControl("txtCustomerAdd"), TextBox).Text
-                dt.Rows(i)(7) = DirectCast(gvData.Rows(i).FindControl("hfItemParentCode"), HiddenField).Value
-                dt.Rows(i)(8) = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).Text
-                dt.Rows(i)(9) = DirectCast(gvData.Rows(i).FindControl("lblItemStockWH"), Label).Text
-                dt.Rows(i)(10) = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
-
-                dt.Rows(i)(11) = DirectCast(gvData.Rows(i).FindControl("lblItemStockSO"), Label).Text
-                dt.Rows(i)(12) = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                dt.Rows(i)(13) = "" 'DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
-                dt.Rows(i)(14) = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
-                dt.Rows(i)(15) = DirectCast(gvData.Rows(i).FindControl("txtQtyAdd"), TextBox).Text
-
-                dt.Rows(i)(16) = DirectCast(gvData.Rows(i).FindControl("txtUnitAdd"), TextBox).Text
-                dt.Rows(i)(17) = DirectCast(gvData.Rows(i).FindControl("txtMaleAdd"), TextBox).Text
-                dt.Rows(i)(18) = DirectCast(gvData.Rows(i).FindControl("hfToolingIdMale"), HiddenField).Value
-                dt.Rows(i)(19) = DirectCast(gvData.Rows(i).FindControl("txtFemaleAdd"), TextBox).Text
-                dt.Rows(i)(20) = DirectCast(gvData.Rows(i).FindControl("hfToolingIdFemale"), HiddenField).Value
-                dt.Rows(i)(21) = DirectCast(gvData.Rows(i).FindControl("txtSChamberAdd"), TextBox).Text
-                dt.Rows(i)(22) = DirectCast(gvData.Rows(i).FindControl("txtMcAdd"), TextBox).Text
-
-                dt.Rows(i)(23) = DirectCast(gvData.Rows(i).FindControl("txtCavAdd"), TextBox).Text
-                dt.Rows(i)(24) = DirectCast(gvData.Rows(i).FindControl("txtCtAdd"), TextBox).Text
-                dt.Rows(i)(25) = DirectCast(gvData.Rows(i).FindControl("txtStartDateAdd"), TextBox).Text
-                dt.Rows(i)(26) = DirectCast(gvData.Rows(i).FindControl("txtStartTimeAdd"), TextBox).Text
-                dt.Rows(i)(27) = DirectCast(gvData.Rows(i).FindControl("txtFinishDateAdd"), TextBox).Text
-
-                dt.Rows(i)(28) = DirectCast(gvData.Rows(i).FindControl("txtFinishTimeAdd"), TextBox).Text
-                dt.Rows(i)(29) = DirectCast(gvData.Rows(i).FindControl("txtTotalTimeAdd"), TextBox).Text
-                dt.Rows(i)(30) = DirectCast(gvData.Rows(i).FindControl("txtDeliveryDateAdd"), TextBox).Text
-                dt.Rows(i)(31) = DirectCast(gvData.Rows(i).FindControl("txtRemarkAdd"), TextBox).Text
-                dt.Rows(i)(32) = "" ' DirectCast(gvData.Rows(i).FindControl("cmdDelete"), CheckBox).Text
-
-                dt.Rows(i)(33) = DirectCast(gvData.Rows(i).FindControl("lblProdPlanStartDateTime"), Label).Text
-                dt.Rows(i)(34) = DirectCast(gvData.Rows(i).FindControl("lblProdPlanFinishDateTime"), Label).Text
-                dt.Rows(i)(35) = DirectCast(gvData.Rows(i).FindControl("hfChamberId"), HiddenField).Value
-
-                'If x = "P4" Then
-                '    dt.Rows.Add()
-                'End If
+            Dim draft As DataTable = CapturePlanDraft()
+            For Each processCode As String In processes
+                Dim row As DataRow = draft.NewRow()
+                row("RowNumber") = (draft.Rows.Count + 1).ToString(CultureInfo.InvariantCulture)
+                row("ProductionPlanProcess") = processCode
+                row("DraftChecked") = False
+                draft.Rows.Add(row)
             Next
-            ViewState.Remove("dt")
-            ViewState.Remove("dtGrid")
-            ViewState("dt") = dt
-            ViewState("dtGrid") = ViewState("dt")
+            gvData.Visible = True
+            gvData.DataSource = draft
+            gvData.DataBind()
+            RefreshTemp()
+            ViewState("dt") = draft
+            ViewState("dtGrid") = draft
         Catch ex As Exception
             cvErrorMessage.IsValid = False
             cvErrorMessage.ErrorMessage = ex.Message
         End Try
-
     End Sub
-    Public Sub InsertPPICPlanTempGroup()
 
-        Try
-
-            Dim dt As DataTable = New DataTable
-
-            dt.Columns.Add("No")
-            dt.Columns.Add("Pk_TrProductionPlan")
-            dt.Columns.Add("ProductionPlanCode")
-            dt.Columns.Add("ProductionPlanProcess")
-            dt.Columns.Add("SalesOrderCode")
-            dt.Columns.Add("WorkOrderCode")
-
-            dt.Columns.Add("Customer")
-            dt.Columns.Add("ItemCode")
-            dt.Columns.Add("ItemName")
-            dt.Columns.Add("StockWH")
-            dt.Columns.Add("StockWP")
-
-            dt.Columns.Add("StockSO")
-            dt.Columns.Add("MaterialCode")
-            dt.Columns.Add("MaterialName")
-            dt.Columns.Add("Grade")
-            dt.Columns.Add("Quantity")
-
-            dt.Columns.Add("Unit")
-            dt.Columns.Add("ToolingMale")
-            dt.Columns.Add("Fk_MsMaleTooling")
-            dt.Columns.Add("ToolingFemale")
-            dt.Columns.Add("Fk_MsFemaleTooling")
-            dt.Columns.Add("ChamberCode")
-            dt.Columns.Add("MC")
-
-            dt.Columns.Add("Cavity")
-            dt.Columns.Add("CycleTime")
-            dt.Columns.Add("StartDate")
-            dt.Columns.Add("StartTime")
-            dt.Columns.Add("FinishDate")
-
-            dt.Columns.Add("FinishTime")
-            dt.Columns.Add("TotalTime")
-            dt.Columns.Add("DeliveryDate")
-            dt.Columns.Add("Remarks")
-            dt.Columns.Add("Action")
-
-            dt.Columns.Add("ProdPlanStartDateTime")
-            dt.Columns.Add("ProdPlanFinishDateTime")
-            dt.Columns.Add("Fk_MsSteamChamber")
-
-            'For i As Integer = 1 To 3
-            '    ' Your code here (runs 3 times)
-            '    Console.WriteLine("Loop iteration: " & i)
-            'Next
-            For i = 0 To gvData.Rows.Count - 1
-                dt.Rows.Add()
-
-                dt.Rows(i)(0) = DirectCast(gvData.Rows(i).FindControl("lblNo"), Label).Text
-                dt.Rows(i)(1) = DirectCast(gvData.Rows(i).FindControl("lblPkTrProductionPlanId"), Label).Text
-                dt.Rows(i)(2) = DirectCast(gvData.Rows(i).FindControl("lblProductionPlanCode"), Label).Text
-                dt.Rows(i)(3) = DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList).Text 'IIf(DirectCast(gvData.Rows(i).FindControl("lblProcess"), Label).Text = "", DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList).SelectedValue, DirectCast(gvData.Rows(i).FindControl("lblProcess"), Label).Text)
-                dt.Rows(i)(4) = DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text
-
-                dt.Rows(i)(5) = DirectCast(gvData.Rows(i).FindControl("txtWO"), TextBox).Text
-
-                dt.Rows(i)(6) = DirectCast(gvData.Rows(i).FindControl("txtCustomerAdd"), TextBox).Text
-                dt.Rows(i)(7) = DirectCast(gvData.Rows(i).FindControl("hfItemParentCode"), HiddenField).Value
-                dt.Rows(i)(8) = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).Text
-                dt.Rows(i)(9) = DirectCast(gvData.Rows(i).FindControl("lblItemStockWH"), Label).Text
-                dt.Rows(i)(10) = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
-
-                dt.Rows(i)(11) = DirectCast(gvData.Rows(i).FindControl("lblItemStockSO"), Label).Text
-                dt.Rows(i)(12) = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                dt.Rows(i)(13) = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
-                dt.Rows(i)(14) = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
-                dt.Rows(i)(15) = DirectCast(gvData.Rows(i).FindControl("txtQtyAdd"), TextBox).Text
-
-                dt.Rows(i)(16) = DirectCast(gvData.Rows(i).FindControl("txtUnitAdd"), TextBox).Text
-                dt.Rows(i)(17) = DirectCast(gvData.Rows(i).FindControl("txtMaleAdd"), TextBox).Text
-                dt.Rows(i)(18) = DirectCast(gvData.Rows(i).FindControl("hfToolingIdMale"), HiddenField).Value
-                dt.Rows(i)(19) = DirectCast(gvData.Rows(i).FindControl("txtFemaleAdd"), TextBox).Text
-                dt.Rows(i)(20) = DirectCast(gvData.Rows(i).FindControl("hfToolingIdFemale"), HiddenField).Value
-                dt.Rows(i)(21) = DirectCast(gvData.Rows(i).FindControl("txtSChamberAdd"), TextBox).Text
-                dt.Rows(i)(22) = DirectCast(gvData.Rows(i).FindControl("txtMcAdd"), TextBox).Text
-
-                dt.Rows(i)(23) = DirectCast(gvData.Rows(i).FindControl("txtCavAdd"), TextBox).Text
-                dt.Rows(i)(24) = DirectCast(gvData.Rows(i).FindControl("txtCtAdd"), TextBox).Text
-                dt.Rows(i)(25) = DirectCast(gvData.Rows(i).FindControl("txtStartDateAdd"), TextBox).Text
-                dt.Rows(i)(26) = DirectCast(gvData.Rows(i).FindControl("txtStartTimeAdd"), TextBox).Text
-                dt.Rows(i)(27) = DirectCast(gvData.Rows(i).FindControl("txtFinishDateAdd"), TextBox).Text
-
-                dt.Rows(i)(28) = DirectCast(gvData.Rows(i).FindControl("txtFinishTimeAdd"), TextBox).Text
-                dt.Rows(i)(29) = DirectCast(gvData.Rows(i).FindControl("txtTotalTimeAdd"), TextBox).Text
-                dt.Rows(i)(30) = DirectCast(gvData.Rows(i).FindControl("txtDeliveryDateAdd"), TextBox).Text
-                dt.Rows(i)(31) = DirectCast(gvData.Rows(i).FindControl("txtRemarkAdd"), TextBox).Text
-                dt.Rows(i)(32) = "" ' DirectCast(gvData.Rows(i).FindControl("cmdDelete"), CheckBox).Text
-
-                dt.Rows(i)(33) = DirectCast(gvData.Rows(i).FindControl("lblProdPlanStartDateTime"), Label).Text
-                dt.Rows(i)(34) = DirectCast(gvData.Rows(i).FindControl("lblProdPlanFinishDateTime"), Label).Text
-                dt.Rows(i)(35) = DirectCast(gvData.Rows(i).FindControl("hfChamberId"), HiddenField).Value
-
-                'If x = "P4" Then
-                '    dt.Rows.Add()
-                'End If
-            Next
-            ViewState.Remove("dt")
-            ViewState.Remove("dtGrid")
-            ViewState("dt") = dt
-            ViewState("dtGrid") = ViewState("dt")
-        Catch ex As Exception
-            cvErrorMessage.IsValid = False
-            cvErrorMessage.ErrorMessage = ex.Message
-        End Try
-
+    Protected Sub btnAddRow_Click(sender As Object, e As EventArgs)
+        AppendPlanDrafts(String.Empty)
     End Sub
+
+    Protected Sub btnAddRowGroup_Click(sender As Object, e As EventArgs)
+        AppendPlanDrafts("P1", "P2", "P3")
+    End Sub
+
     Protected Sub btnSalesOrderNoAdd_Click(sender As Object, e As EventArgs)
         Try
             Dim gvRow As GridViewRow = CType(CType(sender, Control).Parent.Parent,
@@ -12351,7 +12075,7 @@ returnnext:
                     If lblProcess = "P4" Or lblProcess = "P5" Then
                         itemName = ""
                     Else
-                        itemName = DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList).SelectedItem.Text
+                        itemName = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlProduct"), DropDownList))
 
                         If itemName = "SERVICE" Or itemName = "STOP" Then
                             itemCode = ""
@@ -12371,7 +12095,7 @@ returnnext:
                     Dim StockWP As String = DirectCast(gvData.Rows(i).FindControl("lblItemStockWP"), Label).Text
 
                     Dim materialCode As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedValue
-                    Dim materialName As String = DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList).SelectedItem.Text
+                    Dim materialName As String = SelectedPlanText(DirectCast(gvData.Rows(i).FindControl("ddlMaterial"), DropDownList))
                     Dim materialGrade As String = DirectCast(gvData.Rows(i).FindControl("lblGradeAdd"), Label).Text
 
                     Dim qtyadd As TextBox = DirectCast(gvData.Rows(i).FindControl("txtQtyAdd"), TextBox)
@@ -13105,7 +12829,7 @@ returnnext:
             vsseconds = ArrayTotalTime(2)
             TS = New TimeSpan(0, vshours, vsmunite, vsseconds)
 
-            fDate = todateTime.Add(TS).ToString("dd-MMM-yyyy")
+            fDate = todateTime.Add(TS).ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture)
             fTime = todateTime.Add(TS).ToString("HH:mm:ss")
             Return fDate + "|" + fTime
         Catch ex As Exception
@@ -13765,7 +13489,7 @@ returnnext:
                 If ddlProcessAdd.Text = "P4" Or ddlProcessAdd.Text = "P5" Then
                     itemName = ""
                 Else
-                    itemName = ddlProduct.SelectedItem.Text
+                    itemName = SelectedPlanText(ddlProduct)
                     itemCode = If(itemName = "", "", ItemRepository.GetItemParentByItemName(itemName).ItemParentCode)
                 End If
 

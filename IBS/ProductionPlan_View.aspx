@@ -18,17 +18,15 @@
             $(document).on("change", ".qty-input", function () {
                 var currentRow = $(this).closest("tr");
                 var currentValue = $(this).val();
-                var rowIndex = currentRow.index();
-                var GridView1 = document.getElementById('<%= gvData.ClientID %>');
-                var _process = GridView1.rows[rowIndex].cells[1].children[0];
+                var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentValue;
-                var cav = GridView1.rows[rowIndex].cells[17].children[0];
-                var ct = GridView1.rows[rowIndex].cells[18].children[0];
-                var _sDate = GridView1.rows[rowIndex].cells[19].children[0];
-                var _sTime = GridView1.rows[rowIndex].cells[20].children[0];
-                var _fDate = GridView1.rows[rowIndex].cells[21].children[0];
-                var _fTime = GridView1.rows[rowIndex].cells[22].children[0];
-                var _tTime = GridView1.rows[rowIndex].cells[23].children[0];
+                var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
+                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var _sDate = currentRow.find('.grid-startdate')[0];
+                var _sTime = currentRow.find('.grid-starttime')[0];
+                var _fDate = currentRow.find('.grid-finishDate')[0];
+                var _fTime = currentRow.find('.grid-finishtime')[0];
+                var _tTime = currentRow.find('.grid-totaltime')[0];
                 var _qty = "";
                 var _cav = "";
                 var _ct = "";
@@ -46,15 +44,16 @@
                 $.ajax({
                     type: "POST",
                     url: "ProductionPlan_View.aspx/PlanServerFunction",
-                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.defaultValue, sTime: _sTime.defaultValue, fDate: _fDate.defaultValue, fTime: _fTime.defaultValue, tTime: _tTime.lastElementChild.value }), // Parameters matching VB.NET function arguments
+                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.value, sTime: _sTime.value, fDate: _fDate.value, fTime: _fTime.value, tTime: _tTime.value }), // Parameters matching VB.NET function arguments
                     contentType: "application/json; charset=utf-8",
                     dataType: "json",
                     success: function (response) {
                         // response.d holds the return value from VB.NET
                         const datas = response.d.split("|");
+                        if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
-                        _tTime.lastElementChild.value = datas[4];
+                        _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
                         console.error(error);
@@ -68,17 +67,15 @@
 
                 var currentRow = $(this).closest("tr");
                 var currentValue = $(this).val();
-                var rowIndex = currentRow.index();
-                var GridView1 = document.getElementById('<%= gvData.ClientID %>');
-                var _process = GridView1.rows[rowIndex].cells[1].children[0];
-                var qty = GridView1.rows[rowIndex].cells[11].children[0];
-                var cav = GridView1.rows[rowIndex].cells[17].children[0];
-                var ct = GridView1.rows[rowIndex].cells[18].children[0];
-                var _sDate = GridView1.rows[rowIndex].cells[19].children[0];
+                var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
+                var qty = currentRow.find('.qty-input')[0];
+                var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
+                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentValue;
-                var _fDate = GridView1.rows[rowIndex].cells[21].children[0];
-                var _fTime = GridView1.rows[rowIndex].cells[22].children[0];
-                var _tTime = GridView1.rows[rowIndex].cells[23].children[0];
+                var _fDate = currentRow.find('.grid-finishDate')[0];
+                var _fTime = currentRow.find('.grid-finishtime')[0];
+                var _tTime = currentRow.find('.grid-totaltime')[0];
                 var _qty = "";
                 var _cav = "";
                 var _ct = "";
@@ -96,15 +93,16 @@
                 $.ajax({
                     type: "POST",
                     url: "ProductionPlan_View.aspx/PlanServerFunction",
-                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.defaultValue, sTime: _sTime, fDate: _fDate.defaultValue, fTime: _fTime.defaultValue, tTime: _tTime.lastElementChild.value }), // Parameters matching VB.NET function arguments
+                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.value, sTime: _sTime, fDate: _fDate.value, fTime: _fTime.value, tTime: _tTime.value }), // Parameters matching VB.NET function arguments
                     contentType: "application/json; charset=utf-8",
                     dataType: "json",
                     success: function (response) { 
                         // response.d holds the return value from VB.NET
                         const datas = response.d.split("|");
+                        if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
-                        _tTime.lastElementChild.value = datas[4];
+                        _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
                         console.error(error);
@@ -118,17 +116,15 @@
 
                 var currentRow = $(this).closest("tr");
                 var currentValue = $(this).val();
-                var rowIndex = currentRow.index();
-                var GridView1 = document.getElementById('<%= gvData.ClientID %>');
-                var _process = GridView1.rows[rowIndex].cells[1].children[0];
-                var qty = GridView1.rows[rowIndex].cells[11].children[0];
-                var cav = GridView1.rows[rowIndex].cells[17].children[0];
-                var ct = GridView1.rows[rowIndex].cells[18].children[0];
-                var _sDate = GridView1.rows[rowIndex].cells[19].children[0];
-                var _sTime = GridView1.rows[rowIndex].cells[20].children[0];
-                var _fDate = currentValue;
-                var _fTime = GridView1.rows[rowIndex].cells[22].children[0];
-                var _tTime = GridView1.rows[rowIndex].cells[23].children[0];
+                var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
+                var qty = currentRow.find('.qty-input')[0];
+                var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
+                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var _sDate = currentRow.find('.grid-startdate')[0];
+                var _sTime = currentRow.find('.grid-starttime')[0];
+                var _fDate = this;
+                var _fTime = currentRow.find('.grid-finishtime')[0];
+                var _tTime = currentRow.find('.grid-totaltime')[0];
                 var _qty = "";
                 var _cav = "";
                 var _ct = "";
@@ -145,16 +141,16 @@
                 $.ajax({
                     type: "POST",
                     url: "ProductionPlan_View.aspx/PlanServerFunction",
-                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.defaultValue, sTime: _sTime.defaultValue, fDate: _fDate, fTime: _fTime.value, tTime: _tTime.lastElementChild.value }), // Parameters matching VB.NET function arguments
+                    data: JSON.stringify({ process: _process.value, qty: _qty, cav: _cav, ct: _ct, sDate: _sDate.value, sTime: _sTime.value, fDate: _fDate.value, fTime: _fTime.value, tTime: _tTime.value }), // Parameters matching VB.NET function arguments
                     contentType: "application/json; charset=utf-8",
                     dataType: "json",
                     success: function (response) {
-                        debugger;
                         // response.d holds the return value from VB.NET
                         const datas = response.d.split("|");
+                        if (datas.length !== 5) return;
                         _fDate.value = datas[2];
                         _fTime.value = datas[3];
-                        _tTime.lastElementChild.value = datas[4];
+                        _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
                         console.error(error);
@@ -168,17 +164,15 @@
 
                 var currentRow = $(this).closest("tr");
                 var currentValue = $(this).val();
-                var rowIndex = currentRow.index();
-                var GridView1 = document.getElementById('<%= gvData.ClientID %>');
-                var _process = GridView1.rows[rowIndex].cells[1].children[0];
-                var qty = GridView1.rows[rowIndex].cells[11].children[0];
-                var cav = GridView1.rows[rowIndex].cells[17].children[0];
-                var ct = GridView1.rows[rowIndex].cells[18].children[0];
-                var _sDate = GridView1.rows[rowIndex].cells[19].children[0];
-                var _sTime = GridView1.rows[rowIndex].cells[20].children[0];
-                var _fDate = GridView1.rows[rowIndex].cells[21].children[0];
+                var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
+                var qty = currentRow.find('.qty-input')[0];
+                var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
+                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var _sDate = currentRow.find('.grid-startdate')[0];
+                var _sTime = currentRow.find('.grid-starttime')[0];
+                var _fDate = currentRow.find('.grid-finishDate')[0];
                 var _fTime = currentValue;
-                var _tTime = GridView1.rows[rowIndex].cells[23].children[0];
+                var _tTime = currentRow.find('.grid-totaltime')[0];
                 var _qty = "";
                 var _cav = "";
                 var _ct = ""; 
@@ -201,7 +195,8 @@
                     success: function (response) {
                         // response.d holds the return value from VB.NET
                         const datas = response.d.split("|");
-                        _tTime.lastElementChild.value = datas[4];
+                        if (datas.length !== 5) return;
+                        _tTime.value = datas[4];
                     },
                     error: function (xhr, status, error) {
                         console.error(error);
@@ -215,16 +210,14 @@
 
                 var currentRow = $(this).closest("tr");
                 var currentValue = $(this).val();
-                var rowIndex = currentRow.index();
-                var GridView1 = document.getElementById('<%= gvData.ClientID %>');
-                var _process = GridView1.rows[rowIndex].cells[1].children[0];
-                var qty = GridView1.rows[rowIndex].cells[11].children[0];
-                var cav = GridView1.rows[rowIndex].cells[17].children[0];
-                var ct = GridView1.rows[rowIndex].cells[18].children[0];
-                var _sDate = GridView1.rows[rowIndex].cells[19].children[0];
-                var _sTime = GridView1.rows[rowIndex].cells[20].children[0];
-                var _fDate = GridView1.rows[rowIndex].cells[21].children[0];
-                var _fTime = GridView1.rows[rowIndex].cells[22].children[0];
+                var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
+                var qty = currentRow.find('.qty-input')[0];
+                var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
+                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var _sDate = currentRow.find('.grid-startdate')[0];
+                var _sTime = currentRow.find('.grid-starttime')[0];
+                var _fDate = currentRow.find('.grid-finishDate')[0];
+                var _fTime = currentRow.find('.grid-finishtime')[0];
                 var _tTime = currentValue;
                 var _qty = "";
                 var _cav = "";
@@ -243,13 +236,13 @@
                 $.ajax({
                     type: "POST",
                     url: "ProductionPlan_View.aspx/PlanServerTotalTime",
-                    data: JSON.stringify({ sDate: _sDate.defaultValue, sTime: _sTime.defaultValue, fDate: _fDate.defaultValue, fTime: _fTime.defaultValue, tTime: _tTime }), // Parameters matching VB.NET function arguments
+                    data: JSON.stringify({ sDate: _sDate.value, sTime: _sTime.value, fDate: _fDate.value, fTime: _fTime.value, tTime: _tTime }), // Parameters matching VB.NET function arguments
                     contentType: "application/json; charset=utf-8",
                     dataType: "json",
                     success: function (response) {
-                        debugger;
                         // response.d holds the return value from VB.NET
                         const datas = response.d.split("|");
+                        if (datas.length !== 2) return;
                         _fDate.value = datas[0];
                         _fTime.value = datas[1]; 
                     },
@@ -434,8 +427,7 @@
 
                         <div style="width: 100%; overflow-x: scroll;">
                             <asp:GridView runat="server" ID="gvData" AutoGenerateColumns="False" DataKeyNames="RowNumber" EmptyDataText="No Data Available"
-                                HorizontalAlign="Center" Width="100%" ShowFooter="true" ShowHeaderWhenEmpty="True" OnRowCommand="gvData_RowCommand"
-                                OnRowEditing="gvData_RowEditing" OnRowDataBound="gvData_RowDataBound">
+                                HorizontalAlign="Center" Width="100%" ShowFooter="true" ShowHeaderWhenEmpty="True" OnRowCommand="gvData_RowCommand">
                                 <RowStyle CssClass="GvRow" VerticalAlign="Middle" />
                                 <HeaderStyle CssClass="GvHeader" ForeColor="White" VerticalAlign="Middle" />
                                 <AlternatingRowStyle CssClass="GvRowAlternate" />
@@ -725,7 +717,7 @@
 
                                     <asp:TemplateField HeaderText="Start Date">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtStartDateAdd" CssClass="Txt text-center grid-startdate" Text='<%#Bind("StartDate") %>' Style="width: 100px;"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtStartDateAdd" CssClass="Txt text-center grid-startdate" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:dd-MMM-yyyy}", Eval("ProdPlanStartDateTime")) %>' Style="width: 100px;" TextMode="SingleLine"></asp:TextBox><ajaxToolkit:CalendarExtender ID="calGridStartDate" runat="server" TargetControlID="txtStartDateAdd" Format="dd-MMM-yyyy" />
                                             <asp:Label runat="server" ID="lblProdPlanStartDateTime" Text='<%#Bind("ProdPlanStartDateTime") %>' Visible="false"></asp:Label>
                                             <asp:Label runat="server" ID="lblStartDate" Text='<%#Bind("StartDate") %>' Visible="false"></asp:Label>
                                             <asp:TextBox runat="server" ID="txtStartDateEdit" Visible="false" Text='<%#Bind("StartDate") %>' CssClass="Txt" Style="width: 100px;" ClientIDMode="Static" OnTextChanged="txtStartDateEdit_OnTextChanged"></asp:TextBox>
@@ -741,7 +733,7 @@
 
                                     <asp:TemplateField HeaderText="Finish Date">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtFinishDateAdd" Text='<%#Bind("FinishDate") %>' CssClass="Txt text-center grid-finishDate" Style="width: 100px;"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtFinishDateAdd" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:dd-MMM-yyyy}", Eval("ProdPlanFinishDateTime")) %>' CssClass="Txt text-center grid-finishDate" Style="width: 100px;" TextMode="SingleLine"></asp:TextBox><ajaxToolkit:CalendarExtender ID="calGridFinishDate" runat="server" TargetControlID="txtFinishDateAdd" Format="dd-MMM-yyyy" />
                                             <asp:Label runat="server" ID="lblProdPlanFinishDateTime" Text='<%#Bind("ProdPlanFinishDateTime") %>' Visible="false"></asp:Label>
                                             <asp:Label runat="server" ID="lblFinishDate" Text='<%#Bind("FinishDate") %>' Visible="false"></asp:Label>
                                             <asp:TextBox runat="server" ID="txtFinishDateEdit" Text='<%#Bind("FinishDate") %>' Visible="false" CssClass="Txt" Style="width: 100px;" ClientIDMode="Static"></asp:TextBox>
