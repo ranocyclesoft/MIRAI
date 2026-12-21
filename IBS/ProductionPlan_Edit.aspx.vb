@@ -316,11 +316,17 @@ Public Class ProductionPlan_Edit
                 Throw New Exception(strErrorMessage)
             End If
 
-            datPlantoStartDateTime = CDate(txtProdPlanStartDate.Text)
-            datPlantoEndDateTime = CDate(txtProdPlanEndDate.Text)
+            Dim startDateValue As DateTime = CDate(txtProdPlanStartDate.Text)
+            Dim finishDateValue As DateTime = CDate(txtProdPlanEndDate.Text)
 
-            datPlantoStartDateTime = CDate(txtProdPlanStartDate.Text & " " & tsProdStartTime.Hour & ":" & tsProdStartTime.Minute & ":00")
-            datPlantoEndDateTime = CDate(txtProdPlanEndDate.Text & " " & tsProdEndTime.Hour & ":" & tsProdEndTime.Minute & ":00")
+            datPlantoStartDateTime = New DateTime(startDateValue.Year, startDateValue.Month, startDateValue.Day,
+                                                  CInt(tsProdStartTime.Hour), CInt(tsProdStartTime.Minute), CInt(tsProdStartTime.Second))
+            datPlantoEndDateTime = New DateTime(finishDateValue.Year, finishDateValue.Month, finishDateValue.Day,
+                                                CInt(tsProdEndTime.Hour), CInt(tsProdEndTime.Minute), CInt(tsProdEndTime.Second))
+
+            If datPlantoEndDateTime <= datPlantoStartDateTime Then
+                strErrorMessage += "Production Plan Finish Date/Time must be greater than Start Date/Time.<br />"
+            End If
 
             Dim intervalDayStartAndEnd As Integer = DateDiff(DateInterval.Day, CDate(txtProdPlanStartDate.Text), CDate(txtProdPlanEndDate.Text))
 
@@ -541,14 +547,20 @@ Public Class ProductionPlan_Edit
                 Throw New Exception(strErrorMessage)
             End If
 
-            Dim Startdate As DateTime
-            Dim EndDate As DateTime
-            Startdate = CDate(txtProdPlanStartDate.Text & " " & tsProdStartTime.Hour & ":" & tsProdStartTime.Minute & ":" & tsProdStartTime.Second)
-            EndDate = CDate(txtProdPlanEndDate.Text & " " & tsProdEndTime.Hour & ":" & tsProdEndTime.Minute & ":" & tsProdEndTime.Second)
+            Dim startDateValue As DateTime = CDate(txtProdPlanStartDate.Text)
+            Dim finishDateValue As DateTime = CDate(txtProdPlanEndDate.Text)
+            Dim Startdate As New DateTime(startDateValue.Year, startDateValue.Month, startDateValue.Day,
+                                          CInt(tsProdStartTime.Hour), CInt(tsProdStartTime.Minute), CInt(tsProdStartTime.Second))
+            Dim EndDate As New DateTime(finishDateValue.Year, finishDateValue.Month, finishDateValue.Day,
+                                        CInt(tsProdEndTime.Hour), CInt(tsProdEndTime.Minute), CInt(tsProdEndTime.Second))
 
-            Dim intervalDayStartAndEnd As Decimal = DateDiff(DateInterval.Second, Startdate, EndDate)
-            lblTotalTime.Text = intervalDayStartAndEnd / 3600
-            lblTotalTime.Text = FormatNumber(lblTotalTime.Text, 2)
+            If EndDate <= Startdate Then
+                strErrorMessage += "Production Plan Finish Date/Time must be greater than Start Date/Time.<br />"
+                lblTotalTime.Text = 0
+            Else
+                Dim duration As TimeSpan = EndDate.Subtract(Startdate)
+                lblTotalTime.Text = Math.Round(duration.TotalHours, 2).ToString("0.00")
+            End If
 
             'Validasi Quantity P2
             If lblProductionPlanProcess.Text = "P2" Then
@@ -557,10 +569,6 @@ Public Class ProductionPlan_Edit
                 End If
             End If
 
-            If CDate(txtProdPlanEndDate.Text) < CDate(txtProdPlanStartDate.Text) Then
-                strErrorMessage += "Production Plan End Date Cannot be less than Start Date.<br />"
-                lblTotalTime.Text = 0
-            End If
             If CDate(txtProdPlanStartDate.Text) > CDate(lblDeliveryDate.Text) Then
                 strErrorMessage += "Production Plan Start Date Cannot be greater than Delivery Date.<br />"
                 lblTotalTime.Text = 0

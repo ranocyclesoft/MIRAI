@@ -13287,6 +13287,144 @@ returnnext:
             cvErrorMessage.ErrorMessage = ex.Message
         End Try
     End Sub
+    Private Function MergeDowntimeWindows(ByVal rows As List(Of DataRow)) As List(Of DateTime())
+        Dim merged As New List(Of DateTime())
+        For Each item As DataRow In rows.OrderBy(Function(r) CDate(r("ProdPlanStartDateTime")))
+            Dim starts As DateTime = CDate(item("ProdPlanStartDateTime"))
+            Dim finishes As DateTime = CDate(item("ProdPlanFinishDateTime"))
+            If finishes <= starts Then Throw New Exception("Finish P4/P5 harus lebih besar dari start.")
+            If merged.Count = 0 OrElse starts > merged(merged.Count - 1)(1) Then
+                merged.Add(New DateTime() {starts, finishes})
+            ElseIf finishes > merged(merged.Count - 1)(1) Then
+                merged(merged.Count - 1)(1) = finishes
+            End If
+        Next
+        Return merged
+    End Function
+
+    Private Function MoveOutsideDowntime(ByVal value As DateTime, ByVal windows As List(Of DateTime())) As DateTime
+        Dim result As DateTime = value
+        For Each window As DateTime() In windows
+            If result >= window(0) AndAlso result < window(1) Then result = window(1)
+        Next
+        Return result
+    End Function
+
+    Private Function MoveOperationPastDowntime(ByVal value As DateTime, ByVal duration As TimeSpan, ByVal windows As List(Of DateTime())) As DateTime
+        Dim result As DateTime = MoveOutsideDowntime(value, windows)
+        Dim moved As Boolean
+        Do
+            moved = False
+            For Each window As DateTime() In windows
+                If result < window(1) AndAlso result.Add(duration) > window(0) Then
+                    result = window(1)
+                    moved = True
+                    Exit For
+                End If
+            Next
+        Loop While moved
+        Return result
+    End Function
+
+    Private Function ScheduledCopy(ByVal schema As DataTable, ByVal template As DataRow, ByVal starts As DateTime, ByVal finishes As DateTime, ByVal qty As Decimal) As DataRow
+        Dim copy As DataRow = schema.NewRow()
+        For Each column As DataColumn In schema.Columns
+            copy(column.ColumnName) = template(column.ColumnName)
+        Next
+        copy("Quantity") = Math.Floor(qty).ToString()
+        copy("ProdPlanStartDateTime") = starts
+        copy("StartDate") = starts.ToString("dd-MMM-yyyy")
+        copy("StartTime") = starts.ToString("HH:mm:ss")
+        copy("ProdPlanFinishDateTime") = finishes
+        copy("FinishDate") = finishes.ToString("dd-MMM-yyyy")
+        copy("FinishTime") = finishes.ToString("HH:mm:ss")
+        Dim duration As TimeSpan = finishes - starts
+        copy("TotalTime") = String.Format("{0:D2}:{1:D2}:{2:D2}", CInt(Math.Floor(duration.TotalHours)), duration.Minutes, duration.Seconds)
+        Return copy
+    End Function
+
+    Private Function OptimizeScheduleDeterministic(ByVal source As DataTable) As DataTable
+        Dim output As DataTable = source.Clone()
+        Dim expectedQty As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+
+        For Each machine In source.AsEnumerable().GroupBy(Function(r) r("MC").ToString())
+            Dim allRows As List(Of DataRow) = machine.ToList()
+            Dim downtimeRows As List(Of DataRow) = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P4" OrElse r("ProductionPlanProcess").ToString() = "P5").OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).ToList()
+            Dim windows As List(Of DateTime()) = MergeDowntimeWindows(downtimeRows)
+            For Each downtime As DataRow In downtimeRows
+                Dim downtimeStart As DateTime = CDate(downtime("ProdPlanStartDateTime"))
+                Dim downtimeFinish As DateTime = CDate(downtime("ProdPlanFinishDateTime"))
+                output.Rows.Add(ScheduledCopy(output, downtime, downtimeStart, downtimeFinish, CDec(Val(downtime("Quantity").ToString()))))
+            Next
+
+            Dim packages = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() <> "P4" AndAlso r("ProductionPlanProcess").ToString() <> "P5").GroupBy(Function(r) r("WorkOrderCode").ToString()).OrderBy(Function(g) g.Min(Function(r) CDate(r("ProdPlanStartDateTime"))))
+            Dim machineCursor As DateTime = DateTime.MinValue
+
+            For Each package In packages
+                Dim packageRows = package.OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).ToList()
+                For Each p1 In packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1")
+                    Dim duration = CDate(p1("ProdPlanFinishDateTime")) - CDate(p1("ProdPlanStartDateTime"))
+                    Dim starts = CDate(p1("ProdPlanStartDateTime"))
+                    If machineCursor <> DateTime.MinValue AndAlso starts < machineCursor Then starts = machineCursor
+                    starts = MoveOperationPastDowntime(starts, duration, windows)
+                    output.Rows.Add(ScheduledCopy(output, p1, starts, starts.Add(duration), CDec(Val(p1("Quantity").ToString()))))
+                    machineCursor = starts.Add(duration)
+                Next
+
+                Dim p2Rows = packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P2").ToList()
+                If p2Rows.Count > 0 Then
+                    Dim totalQty As Decimal = p2Rows.Sum(Function(r) CDec(Val(r("Quantity").ToString())))
+                    expectedQty(machine.Key & ChrW(30) & package.Key) = totalQty
+                    Dim template = p2Rows(0)
+                    Dim cavity As Decimal = CDec(Val(template("Cavity").ToString()))
+                    Dim cycle As Decimal = CDec(Val(template("CycleTime").ToString()))
+                    If cavity <= 0 OrElse cycle <= 0 Then Throw New Exception("Cavity/Cycle Time P2 tidak valid untuk WO " & package.Key)
+                    Dim cursor = p2Rows.Min(Function(r) CDate(r("ProdPlanStartDateTime")))
+                    If machineCursor <> DateTime.MinValue AndAlso cursor < machineCursor Then cursor = machineCursor
+                    Dim remaining = totalQty
+                    Dim segmentNumber As Integer = 0
+                    While remaining > 0
+                        cursor = MoveOutsideDowntime(cursor, windows)
+                        Dim nextWindow = windows.FirstOrDefault(Function(w) w(0) > cursor)
+                        Dim segmentQty As Decimal = remaining
+                        If nextWindow IsNot Nothing Then
+                            Dim cyclesAvailable As Decimal = Math.Floor(CDec((nextWindow(0) - cursor).TotalSeconds) / cycle)
+                            segmentQty = Math.Min(remaining, cyclesAvailable * cavity)
+                            If segmentQty <= 0 Then
+                                cursor = nextWindow(1)
+                                Continue While
+                            End If
+                        End If
+                        Dim finishes = cursor.AddSeconds(CDbl(segmentQty / cavity * cycle))
+                        Dim segment = ScheduledCopy(output, template, cursor, finishes, segmentQty)
+                        If segmentNumber > 0 Then segment("Pk_TrProductionPlan") = DBNull.Value
+                        output.Rows.Add(segment)
+                        remaining -= segmentQty
+                        cursor = finishes
+                        segmentNumber += 1
+                    End While
+                    machineCursor = cursor
+                End If
+
+                For Each p3 In packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P3")
+                    Dim duration = CDate(p3("ProdPlanFinishDateTime")) - CDate(p3("ProdPlanStartDateTime"))
+                    Dim starts = If(machineCursor = DateTime.MinValue, CDate(p3("ProdPlanStartDateTime")), machineCursor)
+                    starts = MoveOperationPastDowntime(starts, duration, windows)
+                    output.Rows.Add(ScheduledCopy(output, p3, starts, starts.Add(duration), CDec(Val(p3("Quantity").ToString()))))
+                    machineCursor = starts.Add(duration)
+                Next
+            Next
+        Next
+
+        For Each expected In expectedQty
+            Dim keyParts = expected.Key.Split(ChrW(30))
+            Dim actual = output.AsEnumerable().Where(Function(r) r("MC").ToString() = keyParts(0) AndAlso r("WorkOrderCode").ToString() = keyParts(1) AndAlso r("ProductionPlanProcess").ToString() = "P2").Sum(Function(r) CDec(Val(r("Quantity").ToString())))
+            If actual <> expected.Value Then Throw New Exception(String.Format("Total quantity P2 WO {0} berubah dari {1} menjadi {2}.", keyParts(1), expected.Value, actual))
+        Next
+        output.DefaultView.Sort = "MC ASC, ProdPlanStartDateTime ASC, ProductionPlanProcess ASC"
+        Return output.DefaultView.ToTable()
+    End Function
+
     Private Sub Optimize()
         Try
             Dim productionRepo As New ProductionPlanRepository
@@ -13628,6 +13766,16 @@ returnnext:
 
             Next
 
+            'Use a clean recalculation on every click. This makes Optimize idempotent:
+            'split rows are first recombined by WO quantity, then scheduled again.
+            dt2 = OptimizeScheduleDeterministic(DTSource)
+            ViewState("dt") = dt2
+            ViewState("dtGrid") = dt2
+            gvData.DataSource = dt2
+            gvData.DataBind()
+            RefreshTemp()
+            Return
+
             If DTMC.Rows.Count > 0 Then
                 'looping sebanyak jumlah mesin
                 For Each McRow As DataRow In DTMC.Rows
@@ -13902,7 +14050,9 @@ returnnext:
 
                                                                             NewQty = res * Convert.ToInt64(foundRowsP2(xP2)("Cavity").ToString)
 
-                                                                            NewQty2 = NewQty2 - NewQty
+                                                                            'A repeated optimize can revisit an already split P2 row.
+                                                                            'Never carry a negative remainder into the next segment.
+                                                                            NewQty2 = Math.Max(0D, NewQty2 - NewQty)
                                                                             QtyMergeBawah = NewQty2
                                                                             ' hitung ulang time berdasarkan qty 
                                                                             Dim ReturnCalcutale As String = productionRepo.CalculateTimePPIC("P2", NewQty, CInt(foundRowsP2(xP2)("Cavity").ToString), CInt(foundRowsP2(xP2)("CycleTime").ToString), NewStartDate, NewStartTime, "", "", "", False, "", "")
@@ -14098,7 +14248,10 @@ returnnext:
                                                             Else
                                                                 'perlu kasih kondisi lg
                                                                 If QtyMergeAtas > 0 Then
-                                                                    NewQty = NewQty - QtyMergeAtas
+                                                                    'Minute changes can make the available slot smaller than the
+                                                                    'quantity calculated by the previous optimize. Clamp the
+                                                                    'remainder so a second optimize cannot produce minus quantity.
+                                                                    NewQty = Math.Max(0D, NewQty - QtyMergeAtas)
                                                                     ' disini update qty merge
                                                                     ' hitung ulang time berdasarkan qty 
                                                                     ReturnCalcutale2 = productionRepo.CalculateTimePPIC("P2", NewQty, CInt(foundRowsP2(0)("Cavity").ToString), CInt(foundRowsP2(0)("CycleTime").ToString), LastStartDateP2, LastStartTimeP2, "", "", "", False, "", "")
@@ -14256,6 +14409,8 @@ returnnext:
                             Next
                             QtyMerge = 0
                             QtyMergeMinus = 0
+                            QtyMergeAtas = 0
+                            QtyMergeBawah = 0
                             NewQty2 = 0
                             qty = 0
                             updStartDateP4 = ""
