@@ -12577,23 +12577,78 @@ returnnext:
         End Try
 
     End Sub
+
     Public Sub DeleteProsesTemp()
         Try
-            'Capture the rendered rows first so deletion follows the actual selected
-            'rows after optimize/split, not a stale or duplicated RowNumber value.
+            'Read the selection directly from the rendered GridView before creating
+            'the draft table. The row index is safe here because it addresses the
+            'same GridView snapshot in the same postback; it is never matched to the
+            'old/duplicated RowNumber stored by optimize.
+            Dim selectedIndexes As New HashSet(Of Integer)()
+            Dim selectedDowntime As Boolean = False
+            For rowIndex As Integer = 0 To gvData.Rows.Count - 1
+                Dim gridRow As GridViewRow = gvData.Rows(rowIndex)
+                Dim deleteCheckBox As CheckBox = DirectCast(gridRow.FindControl("chkproses"), CheckBox)
+                If deleteCheckBox IsNot Nothing AndAlso
+                   (deleteCheckBox.Checked OrElse Request.Form(deleteCheckBox.UniqueID) IsNot Nothing) Then
+                    selectedIndexes.Add(rowIndex)
+
+                    'For optimized P4/P5 rows ItemName is intentionally blank in the
+                    'optimizer source. STOP/SERVICE is generated only while rendering,
+                    'so downtime must be detected from the rendered controls here.
+                    Dim processList As DropDownList = TryCast(gridRow.FindControl("ddlProcessAdd"), DropDownList)
+                    Dim productLabel As Label = TryCast(gridRow.FindControl("lblProduct"), Label)
+                    Dim processCode As String = If(processList Is Nothing, String.Empty, processList.SelectedValue)
+                    Dim productName As String = If(productLabel Is Nothing, String.Empty, productLabel.Text)
+                    If processCode.Equals("P4", StringComparison.OrdinalIgnoreCase) OrElse
+                       processCode.Equals("P5", StringComparison.OrdinalIgnoreCase) OrElse
+                       productName.Equals("STOP", StringComparison.OrdinalIgnoreCase) OrElse
+                       productName.Equals("SERVICE", StringComparison.OrdinalIgnoreCase) Then
+                        selectedDowntime = True
+                    End If
+                End If
+            Next
+
+            If selectedIndexes.Count = 0 Then
+                Throw New Exception("Pilih minimal satu baris pada kolom Del sebelum klik Delete.")
+            End If
+
+            'Delete directly from the rows currently rendered in the grid. After an
+            'optimize/split, those rows are the user's current working result; rolling
+            'back to dtBeforeOptimize would delete a source row instead of the exact
+            'split row whose checkbox was selected.
             Dim draft As DataTable = CapturePlanDraft()
             Dim remaining As DataTable = draft.Clone()
+            Dim removedDowntime As Boolean = selectedDowntime
 
-            For Each sourceRow As DataRow In draft.Rows
-                Dim isSelected As Boolean = Not sourceRow.IsNull("DraftChecked") AndAlso
-                                            Convert.ToBoolean(sourceRow("DraftChecked"))
+            For rowIndex As Integer = 0 To draft.Rows.Count - 1
+                Dim sourceRow As DataRow = draft.Rows(rowIndex)
+                Dim isSelected As Boolean = selectedIndexes.Contains(rowIndex)
+
                 If Not isSelected Then
                     Dim keptRow As DataRow = remaining.NewRow()
                     keptRow.ItemArray = sourceRow.ItemArray
                     keptRow("DraftChecked") = False
                     remaining.Rows.Add(keptRow)
                 End If
+                If isSelected Then
+                    Dim selectedProcess As String = Convert.ToString(sourceRow("ProductionPlanProcess"))
+                    Dim selectedItem As String = Convert.ToString(sourceRow("ItemName"))
+                    If selectedProcess = "P4" OrElse selectedProcess = "P5" OrElse
+                       selectedItem.Equals("STOP", StringComparison.OrdinalIgnoreCase) OrElse
+                       selectedItem.Equals("SERVICE", StringComparison.OrdinalIgnoreCase) Then
+                        removedDowntime = True
+                    End If
+                End If
             Next
+
+            'P4/P5 is a downtime window. Removing it changes the reason P2 was
+            'split, so rebuild the current schedule without that window. The
+            'deterministic optimizer first totals sibling P2 segments by WO, then
+            'creates only the segments still required by the remaining downtime.
+            If removedDowntime AndAlso remaining.Rows.Count > 0 Then
+                remaining = OptimizeScheduleDeterministic(remaining)
+            End If
 
             'RowNumber is only display/order metadata. Rebuild it after deletion;
             'it is no longer used to decide which row must be removed.
@@ -12612,10 +12667,12 @@ returnnext:
         End Try
 
     End Sub
+
     Protected Sub btnDelete_Click(sender As Object, e As EventArgs)
         DeleteProsesTemp()
         'BindOrders()
         RefreshTemp()
+        updatePanelgv.Update()
     End Sub
     Sub BindOrders()
 

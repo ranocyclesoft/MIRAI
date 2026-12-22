@@ -494,7 +494,8 @@
                             &nbsp;&nbsp;&nbsp;&nbsp;
                                 <asp:Button ID="btnAddRowGroup" CssClass="Btn" runat="server" Text="Add Group" OnClick="btnAddRowGroup_Click" />
                             &nbsp;&nbsp;&nbsp;&nbsp;
-                                <asp:Button ID="btnDelete" CssClass="Btn" runat="server" Text="Delete" CommandName="Delete" OnClick="btnDelete_Click" />
+                                <asp:Button ID="btnDelete" CssClass="Btn" runat="server" Text="Delete"
+                                    CausesValidation="false" UseSubmitBehavior="false" OnClick="btnDelete_Click" />
                             &nbsp;&nbsp;&nbsp;&nbsp; 
                         </td>
 
@@ -867,7 +868,7 @@
                                             <table>
                                                 <tr>
                                                     <td align="center">
-                                                        <asp:CheckBox runat="server" ID="chkproses" ClientIDMode="Static" />
+                                                        <asp:CheckBox runat="server" ID="chkproses" />
                                                     </td>
                                                 </tr>
                                             </table>
