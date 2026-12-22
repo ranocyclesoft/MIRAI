@@ -12579,48 +12579,31 @@ returnnext:
     End Sub
     Public Sub DeleteProsesTemp()
         Try
-            Dim res As Boolean = False
-            Dim dtdeleterows As DataTable = New DataTable
+            'Capture the rendered rows first so deletion follows the actual selected
+            'rows after optimize/split, not a stale or duplicated RowNumber value.
+            Dim draft As DataTable = CapturePlanDraft()
+            Dim remaining As DataTable = draft.Clone()
 
-            Dim dt As DataTable = New DataTable()
-            dt = TryCast(ViewState("dt"), DataTable)
-            Dim DTdeleteID As New DataTable
-            Dim DeleteRows As DataRow
-            DTdeleteID.Columns.Add("deleteID", GetType(String))
-
-            For Each row As GridViewRow In gvData.Rows
-                ' Ensure the row is a DataRow (not header/footer)
-                If row.RowType = DataControlRowType.DataRow Then
-                    ' Find the checkbox control in the row
-                    Dim chkDelete As CheckBox = CType(row.FindControl("chkproses"), CheckBox)
-
-                    ' Check if the checkbox is selected
-                    If chkDelete IsNot Nothing AndAlso chkDelete.Checked Then
-                        DeleteRows = DTdeleteID.NewRow
-                        ' Get the data key value (CustomerID in this example)
-                        Dim lblNo As Label = CType(row.FindControl("lblNo"), Label)
-                        DeleteRows(0) = lblNo.Text
-                        DTdeleteID.Rows.Add(DeleteRows)
-                    End If
+            For Each sourceRow As DataRow In draft.Rows
+                Dim isSelected As Boolean = Not sourceRow.IsNull("DraftChecked") AndAlso
+                                            Convert.ToBoolean(sourceRow("DraftChecked"))
+                If Not isSelected Then
+                    Dim keptRow As DataRow = remaining.NewRow()
+                    keptRow.ItemArray = sourceRow.ItemArray
+                    keptRow("DraftChecked") = False
+                    remaining.Rows.Add(keptRow)
                 End If
             Next
 
-            'delete dt by id
-            If DTdeleteID.Rows.Count > 0 Then
-                For Each rosss As DataRow In DTdeleteID.Rows
-                    Dim txtNo As String = rosss("deleteID").ToString()
-                    Dim foundRow As DataRow() = dt.Select("RowNumber = '" + txtNo + "'")
-                    If foundRow.Length > 0 Then
-                        dt.Rows.Remove(foundRow(0))
-                    End If
-                Next
-                DTdeleteID.Clear()
-            End If
+            'RowNumber is only display/order metadata. Rebuild it after deletion;
+            'it is no longer used to decide which row must be removed.
+            For index As Integer = 0 To remaining.Rows.Count - 1
+                remaining.Rows(index)("RowNumber") = (index + 1).ToString(CultureInfo.InvariantCulture)
+            Next
 
-            dt = dt.DefaultView.ToTable()
-            ViewState("dtGrid") = dt
-            ViewState("dt") = dt
-            gvData.DataSource = dt
+            ViewState("dtGrid") = remaining
+            ViewState("dt") = remaining
+            gvData.DataSource = remaining
             gvData.DataBind()
         Catch ex As Exception
             ApplicationLogger.Error("Delete Production Plan", ex)
