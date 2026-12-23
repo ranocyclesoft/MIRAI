@@ -1766,13 +1766,13 @@ Public Class ProductionPlan_View
                 '    gvData.DataSource = ViewState("dtGrid")
                 '    gvData.DataBind()
 
-                txtStartDateSearch.Text = Date.Now.AddDays(-(Now.Day) + 1).ToString("dd-MMM-yyyy")
+                txtStartDateSearch.Text = Date.Now.AddDays(-(Now.Day) + 1).ToString("yyyy-MM-dd")
                 'txtLimit.Attributes.Add("Readonly", "Readonly")
 
                 Dim dtToday As Date = Date.Today
                 Dim dtEndOfMonth As Date = DateSerial(dtToday.Year, dtToday.Month + 1, 0)
 
-                txtEndDateSearch.Text = dtEndOfMonth.ToString("dd-MMM-yyyy")
+                txtEndDateSearch.Text = dtEndOfMonth.ToString("yyyy-MM-dd")
 
                 ViewState("Search1") = txtIDSearch.Text
                 'ViewState("Search2") = txtBranchSearch.Text
@@ -4952,7 +4952,7 @@ outs:
         If DateTime.TryParseExact(value, "dd-MMM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, parsed) OrElse
             DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, parsed) OrElse
             DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, parsed) Then
-            Return parsed.ToString("dd-MMM-yyyy", CultureInfo.InvariantCulture)
+            Return parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         End If
         Return value 'Leave invalid draft text available for correction.
     End Function
@@ -4964,16 +4964,6 @@ outs:
                 Dim field As ITextControl = TryCast(row.FindControl(id), ITextControl)
                 If field IsNot Nothing Then field.Text = GridDateText(field.Text)
             Next
-            Dim finish As TextBox = TryCast(row.FindControl("txtFinishDateAdd"), TextBox)
-            Dim finishCal As AjaxControlToolkit.CalendarExtender = TryCast(row.FindControl("calGridFinishDate"), AjaxControlToolkit.CalendarExtender)
-            If finishCal IsNot Nothing Then
-                finishCal.Enabled = finish IsNot Nothing AndAlso finish.Visible AndAlso finish.Enabled AndAlso Not finish.ReadOnly
-            End If
-            Dim start As TextBox = TryCast(row.FindControl("txtStartDateAdd"), TextBox)
-            Dim startCal As AjaxControlToolkit.CalendarExtender = TryCast(row.FindControl("calGridStartDate"), AjaxControlToolkit.CalendarExtender)
-            If startCal IsNot Nothing Then
-                startCal.Enabled = start IsNot Nothing AndAlso start.Visible AndAlso start.Enabled AndAlso Not start.ReadOnly
-            End If
         Next
     End Sub
 
@@ -12580,85 +12570,87 @@ returnnext:
 
     Public Sub DeleteProsesTemp()
         Try
-            'Read the selection directly from the rendered GridView before creating
-            'the draft table. The row index is safe here because it addresses the
-            'same GridView snapshot in the same postback; it is never matched to the
-            'old/duplicated RowNumber stored by optimize.
-            Dim selectedIndexes As New HashSet(Of Integer)()
-            Dim selectedDowntime As Boolean = False
-            For rowIndex As Integer = 0 To gvData.Rows.Count - 1
-                Dim gridRow As GridViewRow = gvData.Rows(rowIndex)
-                Dim deleteCheckBox As CheckBox = DirectCast(gridRow.FindControl("chkproses"), CheckBox)
-                If deleteCheckBox IsNot Nothing AndAlso
-                   (deleteCheckBox.Checked OrElse Request.Form(deleteCheckBox.UniqueID) IsNot Nothing) Then
-                    selectedIndexes.Add(rowIndex)
+            Dim dt As DataTable = New DataTable()
+            dt = TryCast(ViewState("dt"), DataTable)
+            Dim DTdeleteID As New DataTable
+            Dim DeleteRows As DataRow
+            DTdeleteID.Columns.Add("deleteID", GetType(String))
+            DTdeleteID.Columns.Add("deleteProcess", GetType(String))
+            DTdeleteID.Columns.Add("deleteRowIndex", GetType(Integer))
+            Dim restoreSchedule As Boolean = False
 
-                    'For optimized P4/P5 rows ItemName is intentionally blank in the
-                    'optimizer source. STOP/SERVICE is generated only while rendering,
-                    'so downtime must be detected from the rendered controls here.
-                    Dim processList As DropDownList = TryCast(gridRow.FindControl("ddlProcessAdd"), DropDownList)
-                    Dim productLabel As Label = TryCast(gridRow.FindControl("lblProduct"), Label)
-                    Dim processCode As String = If(processList Is Nothing, String.Empty, processList.SelectedValue)
-                    Dim productName As String = If(productLabel Is Nothing, String.Empty, productLabel.Text)
-                    If processCode.Equals("P4", StringComparison.OrdinalIgnoreCase) OrElse
-                       processCode.Equals("P5", StringComparison.OrdinalIgnoreCase) OrElse
-                       productName.Equals("STOP", StringComparison.OrdinalIgnoreCase) OrElse
-                       productName.Equals("SERVICE", StringComparison.OrdinalIgnoreCase) Then
-                        selectedDowntime = True
+            For Each row As GridViewRow In gvData.Rows
+                ' Ensure the row is a DataRow (not header/footer)
+                If row.RowType = DataControlRowType.DataRow Then
+                    ' Find the checkbox control in the row
+                    Dim chkDelete As CheckBox = CType(row.FindControl("chkproses"), CheckBox)
+
+                    ' Check if the checkbox is selected
+                    If chkDelete IsNot Nothing AndAlso
+                       (chkDelete.Checked OrElse Request.Form(chkDelete.UniqueID) IsNot Nothing) Then
+                        DeleteRows = DTdeleteID.NewRow
+                        ' Get the data key value (CustomerID in this example)
+                        Dim lblNo As Label = CType(row.FindControl("lblNo"), Label)
+                        DeleteRows(0) = lblNo.Text
+
+                        'Read the process from the checked grid row itself. RowNumber is
+                        'not a reliable process lookup after Optimize because split rows
+                        'can retain/reuse the same number.
+                        Dim selectedProcessControl As DropDownList = TryCast(row.FindControl("ddlProcessAdd"), DropDownList)
+                        If selectedProcessControl IsNot Nothing Then
+                            Dim selectedProcess As String = selectedProcessControl.SelectedValue
+                            DeleteRows(1) = selectedProcess
+                            If selectedProcess = "P4" OrElse selectedProcess = "P5" Then restoreSchedule = True
+                        End If
+                        DeleteRows(2) = row.RowIndex
+                        DTdeleteID.Rows.Add(DeleteRows)
                     End If
                 End If
             Next
 
-            If selectedIndexes.Count = 0 Then
-                Throw New Exception("Pilih minimal satu baris pada kolom Del sebelum klik Delete.")
-            End If
+            'delete dt by id
+            If DTdeleteID.Rows.Count > 0 Then
+                DTdeleteID.DefaultView.Sort = "deleteRowIndex DESC"
+                Dim deleteTargets As DataTable = DTdeleteID.DefaultView.ToTable()
+                For Each rosss As DataRow In deleteTargets.Rows
+                    Dim txtNo As String = rosss("deleteID").ToString()
+                    Dim txtProcess As String = rosss("deleteProcess").ToString()
+                    Dim deleteRowIndex As Integer = CInt(rosss("deleteRowIndex"))
+                    Dim rowToDelete As DataRow = Nothing
 
-            'Delete directly from the rows currently rendered in the grid. After an
-            'optimize/split, those rows are the user's current working result; rolling
-            'back to dtBeforeOptimize would delete a source row instead of the exact
-            'split row whose checkbox was selected.
-            Dim draft As DataTable = CapturePlanDraft()
-            Dim remaining As DataTable = draft.Clone()
-            Dim removedDowntime As Boolean = selectedDowntime
-
-            For rowIndex As Integer = 0 To draft.Rows.Count - 1
-                Dim sourceRow As DataRow = draft.Rows(rowIndex)
-                Dim isSelected As Boolean = selectedIndexes.Contains(rowIndex)
-
-                If Not isSelected Then
-                    Dim keptRow As DataRow = remaining.NewRow()
-                    keptRow.ItemArray = sourceRow.ItemArray
-                    keptRow("DraftChecked") = False
-                    remaining.Rows.Add(keptRow)
-                End If
-                If isSelected Then
-                    Dim selectedProcess As String = Convert.ToString(sourceRow("ProductionPlanProcess"))
-                    Dim selectedItem As String = Convert.ToString(sourceRow("ItemName"))
-                    If selectedProcess = "P4" OrElse selectedProcess = "P5" OrElse
-                       selectedItem.Equals("STOP", StringComparison.OrdinalIgnoreCase) OrElse
-                       selectedItem.Equals("SERVICE", StringComparison.OrdinalIgnoreCase) Then
-                        removedDowntime = True
+                    'The grid is bound directly from dt, so its row index identifies the
+                    'actual selected row even when RowNumber is duplicated after a split.
+                    If deleteRowIndex >= 0 AndAlso deleteRowIndex < dt.Rows.Count AndAlso dt.Rows(deleteRowIndex)("ProductionPlanProcess").ToString() = txtProcess Then
+                        rowToDelete = dt.Rows(deleteRowIndex)
+                    Else
+                        Dim foundRow As DataRow() = dt.Select("RowNumber = '" + txtNo.Replace("'", "''") + "' AND ProductionPlanProcess = '" + txtProcess.Replace("'", "''") + "'")
+                        If foundRow.Length > 0 Then rowToDelete = foundRow(0)
                     End If
-                End If
-            Next
 
-            'P4/P5 is a downtime window. Removing it changes the reason P2 was
-            'split, so rebuild the current schedule without that window. The
-            'deterministic optimizer first totals sibling P2 segments by WO, then
-            'creates only the segments still required by the remaining downtime.
-            If removedDowntime AndAlso remaining.Rows.Count > 0 Then
-                remaining = OptimizeScheduleDeterministic(remaining)
+                    If rowToDelete IsNot Nothing Then
+                        dt.Rows.Remove(rowToDelete)
+                    End If
+                Next
+                DTdeleteID.Clear()
             End If
 
-            'RowNumber is only display/order metadata. Rebuild it after deletion;
-            'it is no longer used to decide which row must be removed.
-            For index As Integer = 0 To remaining.Rows.Count - 1
-                remaining.Rows(index)("RowNumber") = (index + 1).ToString(CultureInfo.InvariantCulture)
-            Next
+            'Deleting downtime means undoing its optimization completely. Restore the
+            'production rows exactly as they were before Optimize, while retaining any
+            'other P4/P5 rows that were not selected for deletion.
+            If restoreSchedule AndAlso ViewState("dtBeforeDowntimeOptimize") IsNot Nothing Then
+                Dim originalSchedule As DataTable = DirectCast(ViewState("dtBeforeDowntimeOptimize"), DataTable).Copy()
+                For Each remaining As DataRow In dt.Rows
+                    Dim process As String = remaining("ProductionPlanProcess").ToString()
+                    If process = "P4" OrElse process = "P5" Then originalSchedule.ImportRow(remaining)
+                Next
+                dt = originalSchedule
+                ViewState("dtBeforeDowntimeOptimize") = Nothing
+            End If
 
-            ViewState("dtGrid") = remaining
-            ViewState("dt") = remaining
-            gvData.DataSource = remaining
+            dt = dt.DefaultView.ToTable()
+            ViewState("dtGrid") = dt
+            ViewState("dt") = dt
+            gvData.DataSource = dt
             gvData.DataBind()
         Catch ex As Exception
             ApplicationLogger.Error("Delete Production Plan", ex)
@@ -13383,6 +13375,31 @@ returnnext:
         Return copy
     End Function
 
+    Private Function GetOperationDuration(ByVal row As DataRow) As TimeSpan
+        Dim totalTimeText As String = row("TotalTime").ToString().Trim()
+        Dim parsedDuration As TimeSpan
+        Dim starts As DateTime = CDate(row("ProdPlanStartDateTime"))
+        Dim finishes As DateTime = CDate(row("ProdPlanFinishDateTime"))
+        Dim sourceDuration As TimeSpan = finishes - starts
+        If TimeSpan.TryParse(totalTimeText, CultureInfo.InvariantCulture, parsedDuration) AndAlso parsedDuration > TimeSpan.Zero Then
+            Dim processCode As String = row("ProductionPlanProcess").ToString()
+            If (processCode = "P1" OrElse processCode = "P3") AndAlso parsedDuration.TotalHours > 24 Then
+                Throw New Exception("Durasi " & processCode & " melebihi 24 jam untuk WO " & row("WorkOrderCode").ToString() & ". Periksa Start, Finish, dan Total Time sebelum Optimize.")
+            End If
+            Return parsedDuration
+        End If
+
+        Dim fallbackDuration As TimeSpan = sourceDuration
+        If fallbackDuration <= TimeSpan.Zero Then
+            Throw New Exception("Durasi proses tidak valid untuk WO " & row("WorkOrderCode").ToString())
+        End If
+        Dim fallbackProcessCode As String = row("ProductionPlanProcess").ToString()
+        If (fallbackProcessCode = "P1" OrElse fallbackProcessCode = "P3") AndAlso fallbackDuration.TotalHours > 24 Then
+            Throw New Exception("Durasi " & fallbackProcessCode & " melebihi 24 jam untuk WO " & row("WorkOrderCode").ToString() & ". Periksa Start, Finish, dan Total Time sebelum Optimize.")
+        End If
+        Return fallbackDuration
+    End Function
+
     Private Function OptimizeScheduleDeterministic(ByVal source As DataTable) As DataTable
         Dim output As DataTable = source.Clone()
         Dim expectedQty As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
@@ -13397,15 +13414,20 @@ returnnext:
                 output.Rows.Add(ScheduledCopy(output, downtime, downtimeStart, downtimeFinish, CDec(Val(downtime("Quantity").ToString()))))
             Next
 
-            Dim packages = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() <> "P4" AndAlso r("ProductionPlanProcess").ToString() <> "P5").GroupBy(Function(r) r("WorkOrderCode").ToString()).OrderBy(Function(g) g.Min(Function(r) CDate(r("ProdPlanStartDateTime"))))
-            Dim machineCursor As DateTime = DateTime.MinValue
+            Dim productionRows = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() <> "P4" AndAlso r("ProductionPlanProcess").ToString() <> "P5").ToList()
+            Dim packages = productionRows.GroupBy(Function(r) r("WorkOrderCode").ToString()).OrderBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), 0, 1)).ThenBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), g.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1").Min(Function(r) CDate(r("ProdPlanStartDateTime"))), g.Min(Function(r) CDate(r("ProdPlanStartDateTime")))))
+
+            'P1 paling awal adalah anchor untuk mesin ini. Semua proses berikutnya
+            'menggunakan satu cursor agar gap ditarik maju (pull) dan overlap
+            'didorong mundur (push). P4/P5 tetap diperlakukan sebagai downtime tetap.
+            Dim earliestP1 = productionRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1").OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).FirstOrDefault()
+            Dim machineCursor As DateTime = If(earliestP1 IsNot Nothing, CDate(earliestP1("ProdPlanStartDateTime")), If(productionRows.Count > 0, productionRows.Min(Function(r) CDate(r("ProdPlanStartDateTime"))), DateTime.MinValue))
 
             For Each package In packages
                 Dim packageRows = package.OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).ToList()
                 For Each p1 In packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1")
-                    Dim duration = CDate(p1("ProdPlanFinishDateTime")) - CDate(p1("ProdPlanStartDateTime"))
-                    Dim starts = CDate(p1("ProdPlanStartDateTime"))
-                    If machineCursor <> DateTime.MinValue AndAlso starts < machineCursor Then starts = machineCursor
+                    Dim duration = GetOperationDuration(p1)
+                    Dim starts = If(machineCursor = DateTime.MinValue, CDate(p1("ProdPlanStartDateTime")), machineCursor)
                     starts = MoveOperationPastDowntime(starts, duration, windows)
                     output.Rows.Add(ScheduledCopy(output, p1, starts, starts.Add(duration), CDec(Val(p1("Quantity").ToString()))))
                     machineCursor = starts.Add(duration)
@@ -13419,8 +13441,7 @@ returnnext:
                     Dim cavity As Decimal = CDec(Val(template("Cavity").ToString()))
                     Dim cycle As Decimal = CDec(Val(template("CycleTime").ToString()))
                     If cavity <= 0 OrElse cycle <= 0 Then Throw New Exception("Cavity/Cycle Time P2 tidak valid untuk WO " & package.Key)
-                    Dim cursor = p2Rows.Min(Function(r) CDate(r("ProdPlanStartDateTime")))
-                    If machineCursor <> DateTime.MinValue AndAlso cursor < machineCursor Then cursor = machineCursor
+                    Dim cursor = If(machineCursor = DateTime.MinValue, p2Rows.Min(Function(r) CDate(r("ProdPlanStartDateTime"))), machineCursor)
                     Dim remaining = totalQty
                     Dim segmentNumber As Integer = 0
                     While remaining > 0
@@ -13447,7 +13468,7 @@ returnnext:
                 End If
 
                 For Each p3 In packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P3")
-                    Dim duration = CDate(p3("ProdPlanFinishDateTime")) - CDate(p3("ProdPlanStartDateTime"))
+                    Dim duration = GetOperationDuration(p3)
                     Dim starts = If(machineCursor = DateTime.MinValue, CDate(p3("ProdPlanStartDateTime")), machineCursor)
                     starts = MoveOperationPastDowntime(starts, duration, windows)
                     output.Rows.Add(ScheduledCopy(output, p3, starts, starts.Add(duration), CDec(Val(p3("Quantity").ToString()))))
@@ -13808,6 +13829,17 @@ returnnext:
 
             'Use a clean recalculation on every click. This makes Optimize idempotent:
             'split rows are first recombined by WO quantity, then scheduled again.
+            If ViewState("dtBeforeDowntimeOptimize") Is Nothing Then
+                Dim hasDowntime As Boolean = DTSource.AsEnumerable().Any(Function(r) r("ProductionPlanProcess").ToString() = "P4" OrElse r("ProductionPlanProcess").ToString() = "P5")
+                If hasDowntime Then
+                    Dim originalSchedule As DataTable = DTSource.Clone()
+                    For Each sourceRow As DataRow In DTSource.Rows
+                        Dim process As String = sourceRow("ProductionPlanProcess").ToString()
+                        If process <> "P4" AndAlso process <> "P5" Then originalSchedule.ImportRow(sourceRow)
+                    Next
+                    ViewState("dtBeforeDowntimeOptimize") = originalSchedule
+                End If
+            End If
             dt2 = OptimizeScheduleDeterministic(DTSource)
             ViewState("dt") = dt2
             ViewState("dtGrid") = dt2

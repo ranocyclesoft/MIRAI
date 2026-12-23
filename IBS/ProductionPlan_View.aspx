@@ -7,6 +7,41 @@
 
 <asp:Content ID="Content1" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
 
+    <style type="text/css">
+        .grid-date-field {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            min-width: 124px;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
+        .grid-date-field .Txt {
+            box-sizing: border-box;
+            width: 100px !important;
+            height: 25px;
+            margin: 0;
+        }
+
+        .grid-date-button {
+            box-sizing: border-box;
+            width: 20px;
+            height: 20px;
+            padding: 2px;
+            border: 1px solid #b9c3cf;
+            border-radius: 3px;
+            background-color: #f7f9fb;
+            cursor: pointer;
+            flex: 0 0 20px;
+        }
+
+        .grid-date-button:hover {
+            border-color: #7f9db9;
+            background-color: #eaf2f8;
+        }
+    </style>
+
     <script type="text/javascript"> 
         $(document).ready(function () {
             callCSSCombobox();
@@ -457,12 +492,14 @@
 
                     <tr style="height: 30px; vertical-align: middle;">
                         <td width="200px" valign="top">
-                            <asp:TextBox ID="txtStartDateSearch" MaxLength="50" CssClass="Txt" runat="server"></asp:TextBox>
-                            <ajaxToolkit:CalendarExtender ID="CalendarExtender2" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtStartDateSearch" />
+                            <asp:TextBox ID="txtStartDateSearch" MaxLength="10" CssClass="Txt" placeholder="YYYY-MM-DD" runat="server"></asp:TextBox>
+                            <asp:Image ID="imgStartDateSearch" ImageUrl="~/Images/Calendar_scheduleHS.png" AlternateText="Pilih tanggal" ToolTip="Pilih tanggal (opsional)" Style="cursor: pointer; vertical-align: middle;" runat="server" />
+                            <ajaxToolkit:CalendarExtender ID="CalendarExtender2" Format="yyyy-MM-dd" runat="server" TargetControlID="txtStartDateSearch" PopupButtonID="imgStartDateSearch" />
                         </td>
                         <td width="200px" valign="top">
-                            <asp:TextBox ID="txtEndDateSearch" MaxLength="50" CssClass="Txt" runat="server"></asp:TextBox>
-                            <ajaxToolkit:CalendarExtender ID="CalendarExtender1" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtEndDateSearch" />
+                            <asp:TextBox ID="txtEndDateSearch" MaxLength="10" CssClass="Txt" placeholder="YYYY-MM-DD" runat="server"></asp:TextBox>
+                            <asp:Image ID="imgEndDateSearch" ImageUrl="~/Images/Calendar_scheduleHS.png" AlternateText="Pilih tanggal" ToolTip="Pilih tanggal (opsional)" Style="cursor: pointer; vertical-align: middle;" runat="server" />
+                            <ajaxToolkit:CalendarExtender ID="CalendarExtender1" Format="yyyy-MM-dd" runat="server" TargetControlID="txtEndDateSearch" PopupButtonID="imgEndDateSearch" />
                         </td>
                         <td width="200px" valign="top">
                             <asp:TextBox ID="txtMachineCode" MaxLength="50" CssClass="Txt" runat="server"></asp:TextBox>
@@ -472,14 +509,14 @@
                         </td>
                         <td width="100px" valign="top">
                             <asp:TextBox ID="txtLimitDate" MaxLength="50" CssClass="Txt" runat="server"></asp:TextBox>
-                            <ajaxToolkit:CalendarExtender ID="CalendarExtender3" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtStartDateSearch" />
+                            <ajaxToolkit:CalendarExtender ID="CalendarExtender3" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtLimitDate" />
                         </td>
                         <td>
                             <asp:TextBox ID="txtLimitTime" MaxLength="1" CssClass="Txt text-center" runat="server" Width="50" onkeypress="return isNumberKey(event);">4</asp:TextBox>
                         </td>
                         <td width="100px" valign="top">
                             <asp:TextBox ID="txtTestingDate" MaxLength="50" CssClass="Txt" runat="server"></asp:TextBox>
-                            <ajaxToolkit:CalendarExtender ID="CalendarExtender4" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtStartDateSearch" />
+                            <ajaxToolkit:CalendarExtender ID="CalendarExtender4" Format="dd-MMM-yyyy" runat="server" TargetControlID="txtTestingDate" />
                         </td>
                         <td>
                             <asp:TextBox ID="txtTestingTime" MaxLength="1" CssClass="Txt text-center" runat="server" Width="50" onkeypress="return isNumberKey(event);">4</asp:TextBox>
@@ -806,7 +843,11 @@
 
                                     <asp:TemplateField HeaderText="Start Date">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtStartDateAdd" CssClass="Txt text-center grid-startdate" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:dd-MMM-yyyy}", Eval("ProdPlanStartDateTime")) %>' Style="width: 100px;" TextMode="SingleLine"></asp:TextBox><ajaxToolkit:CalendarExtender ID="calGridStartDate" runat="server" TargetControlID="txtStartDateAdd" Format="dd-MMM-yyyy" />
+                                            <span class="grid-date-field">
+                                                <asp:TextBox runat="server" ID="txtStartDateAdd" CssClass="Txt text-center grid-startdate" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:yyyy-MM-dd}", Eval("ProdPlanStartDateTime")) %>' TextMode="SingleLine" MaxLength="10" placeholder="YYYY-MM-DD"></asp:TextBox>
+                                                <asp:Image ID="imgGridStartDate" ImageUrl="~/Images/Calendar_scheduleHS.png" AlternateText="Pilih tanggal" ToolTip="Pilih tanggal (opsional)" CssClass="grid-date-button" runat="server" />
+                                                <ajaxToolkit:CalendarExtender ID="calGridStartDate" runat="server" TargetControlID="txtStartDateAdd" PopupButtonID="imgGridStartDate" Format="yyyy-MM-dd" />
+                                            </span>
                                             <asp:Label runat="server" ID="lblProdPlanStartDateTime" Text='<%#Bind("ProdPlanStartDateTime") %>' Visible="false"></asp:Label>
                                             <asp:Label runat="server" ID="lblStartDate" Text='<%#Bind("StartDate") %>' Visible="false"></asp:Label>
                                             <asp:TextBox runat="server" ID="txtStartDateEdit" Visible="false" Text='<%#Bind("StartDate") %>' CssClass="Txt" Style="width: 100px;" ClientIDMode="Static" OnTextChanged="txtStartDateEdit_OnTextChanged"></asp:TextBox>
@@ -822,7 +863,11 @@
 
                                     <asp:TemplateField HeaderText="Finish Date">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtFinishDateAdd" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:dd-MMM-yyyy}", Eval("ProdPlanFinishDateTime")) %>' CssClass="Txt text-center grid-finishDate" Style="width: 100px;" TextMode="SingleLine"></asp:TextBox><ajaxToolkit:CalendarExtender ID="calGridFinishDate" runat="server" TargetControlID="txtFinishDateAdd" Format="dd-MMM-yyyy" />
+                                            <span class="grid-date-field">
+                                                <asp:TextBox runat="server" ID="txtFinishDateAdd" Text='<%#System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:yyyy-MM-dd}", Eval("ProdPlanFinishDateTime")) %>' CssClass="Txt text-center grid-finishDate" TextMode="SingleLine" MaxLength="10" placeholder="YYYY-MM-DD"></asp:TextBox>
+                                                <asp:Image ID="imgGridFinishDate" ImageUrl="~/Images/Calendar_scheduleHS.png" AlternateText="Pilih tanggal" ToolTip="Pilih tanggal (opsional)" CssClass="grid-date-button" runat="server" />
+                                                <ajaxToolkit:CalendarExtender ID="calGridFinishDate" runat="server" TargetControlID="txtFinishDateAdd" PopupButtonID="imgGridFinishDate" Format="yyyy-MM-dd" />
+                                            </span>
                                             <asp:Label runat="server" ID="lblProdPlanFinishDateTime" Text='<%#Bind("ProdPlanFinishDateTime") %>' Visible="false"></asp:Label>
                                             <asp:Label runat="server" ID="lblFinishDate" Text='<%#Bind("FinishDate") %>' Visible="false"></asp:Label>
                                             <asp:TextBox runat="server" ID="txtFinishDateEdit" Text='<%#Bind("FinishDate") %>' Visible="false" CssClass="Txt" Style="width: 100px;" ClientIDMode="Static"></asp:TextBox>
