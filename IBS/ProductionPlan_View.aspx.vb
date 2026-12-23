@@ -4051,8 +4051,8 @@ outs:
                     hfMCId.Value = If(txtSalesOrderNoBefore.Text = txtSalesOrderNoAdd.Text, DirectCast(gvData.Rows(If(rowIndex = 0, rowIndex, rowIndex - 1)).FindControl("hfMCId"), HiddenField).Value, "") 'vhfMCId 'prodPlan.Fk_MsMachine
 
                     '----Start Date
-                    txtStartDateAdd.Text = DirectCast(gvData.Rows(rowIndex).FindControl("txtFinishDateAdd"), TextBox).Text 'prodPlan.Cavity'prodPlan.ProdPlanFinishDateTime.ToString("dd MMM yyyy")
-                    txtStartTimeAdd.Text = DirectCast(gvData.Rows(rowIndex).FindControl("txtFinishTimeAdd"), TextBox).Text 'prodPlan.ProdPlanFinishDateTime.ToString("HH:mm:ss")
+                    txtStartDateAdd.Text = DirectCast(gvData.Rows(rowIndex - 1).FindControl("txtFinishDateAdd"), TextBox).Text 'prodPlan.Cavity'prodPlan.ProdPlanFinishDateTime.ToString("dd MMM yyyy")
+                    txtStartTimeAdd.Text = DirectCast(gvData.Rows(rowIndex - 1).FindControl("txtFinishTimeAdd"), TextBox).Text 'prodPlan.ProdPlanFinishDateTime.ToString("HH:mm:ss")
 
                     '----Delivery Date
                     Dim lDeliveryDate = From x In listSoDetail.AsEnumerable Where (x.ItemParentCode = codeItem)

@@ -24,7 +24,7 @@
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentValue;
                 var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
-                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var ct = planCtInput(currentRow);
                 var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentRow.find('.grid-starttime')[0];
                 var _fDate = currentRow.find('.grid-finishDate')[0];
@@ -75,7 +75,7 @@
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
                 var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
-                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var ct = planCtInput(currentRow);
                 var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentValue;
                 var _fDate = currentRow.find('.grid-finishDate')[0];
@@ -126,7 +126,7 @@
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
                 var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
-                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var ct = planCtInput(currentRow);
                 var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentRow.find('.grid-starttime')[0];
                 var _fDate = this;
@@ -176,7 +176,7 @@
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
                 var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
-                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var ct = planCtInput(currentRow);
                 var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentRow.find('.grid-starttime')[0];
                 var _fDate = currentRow.find('.grid-finishDate')[0];
@@ -223,7 +223,7 @@
                 var _process = currentRow.find('select[id$="ddlProcessAdd"]')[0];
                 var qty = currentRow.find('.qty-input')[0];
                 var cav = currentRow.find('input[id$="txtCavAdd"]')[0];
-                var ct = currentRow.find('input[id$="txtCtAdd"]')[0];
+                var ct = planCtInput(currentRow);
                 var _sDate = currentRow.find('.grid-startdate')[0];
                 var _sTime = currentRow.find('.grid-starttime')[0];
                 var _fDate = currentRow.find('.grid-finishDate')[0];
@@ -265,6 +265,10 @@
             });
         });
 
+
+        function planCtInput(row) {
+            return row.find('input.plan-ct:visible')[0] || row.find('input.plan-ct')[0] || row.find('input.plan-ct-bound')[0];
+        }
 
         // Clock time, not elapsed Total Time. Keep unrecognised input intact.
         function planClock(value) {
@@ -793,9 +797,10 @@
 
                                     <asp:TemplateField HeaderText="CT">
                                         <ItemTemplate>
-                                            <asp:TextBox runat="server" ID="txtCtAdd" CssClass="Txt text-center" Text='<%#Bind("CycleTime") %>' Visible="false" OnTextChanged="txtCtAdd_TextChanged" onkeypress="return isNumberKey(event);" AutoPostBack="true" Style="width: 50px;"></asp:TextBox>
+                                            <input type="hidden" class="plan-ct-bound" value='<%# System.Web.HttpUtility.HtmlAttributeEncode(Convert.ToString(Eval("CycleTime"))) %>' />
+                                            <asp:TextBox runat="server" ID="txtCtAdd" CssClass="Txt text-center plan-ct" Text='<%#Bind("CycleTime") %>' Visible="false" OnTextChanged="txtCtAdd_TextChanged" onkeypress="return isNumberKey(event);" AutoPostBack="true" Style="width: 50px;"></asp:TextBox>
                                             <asp:Label runat="server" ID="lblCt" Text='<%#Bind("CycleTime") %>' Visible="false"></asp:Label>
-                                            <asp:TextBox runat="server" ID="txtCtEdit" Text='<%#Bind("CycleTime") %>' CssClass="Txt" Style="width: 50px;" Visible="false"></asp:TextBox>
+                                            <asp:TextBox runat="server" ID="txtCtEdit" Text='<%#Bind("CycleTime") %>' CssClass="Txt plan-ct" Style="width: 50px;" Visible="false"></asp:TextBox>
                                         </ItemTemplate>
                                     </asp:TemplateField>
 
