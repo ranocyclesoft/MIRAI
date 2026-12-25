@@ -12577,7 +12577,6 @@ returnnext:
             DTdeleteID.Columns.Add("deleteID", GetType(String))
             DTdeleteID.Columns.Add("deleteProcess", GetType(String))
             DTdeleteID.Columns.Add("deleteRowIndex", GetType(Integer))
-            Dim restoreSchedule As Boolean = False
 
             For Each row As GridViewRow In gvData.Rows
                 ' Ensure the row is a DataRow (not header/footer)
@@ -12600,7 +12599,6 @@ returnnext:
                         If selectedProcessControl IsNot Nothing Then
                             Dim selectedProcess As String = selectedProcessControl.SelectedValue
                             DeleteRows(1) = selectedProcess
-                            If selectedProcess = "P4" OrElse selectedProcess = "P5" Then restoreSchedule = True
                         End If
                         DeleteRows(2) = row.RowIndex
                         DTdeleteID.Rows.Add(DeleteRows)
@@ -12634,18 +12632,9 @@ returnnext:
                 DTdeleteID.Clear()
             End If
 
-            'Deleting downtime means undoing its optimization completely. Restore the
-            'production rows exactly as they were before Optimize, while retaining any
-            'other P4/P5 rows that were not selected for deletion.
-            If restoreSchedule AndAlso ViewState("dtBeforeDowntimeOptimize") IsNot Nothing Then
-                Dim originalSchedule As DataTable = DirectCast(ViewState("dtBeforeDowntimeOptimize"), DataTable).Copy()
-                For Each remaining As DataRow In dt.Rows
-                    Dim process As String = remaining("ProductionPlanProcess").ToString()
-                    If process = "P4" OrElse process = "P5" Then originalSchedule.ImportRow(remaining)
-                Next
-                dt = originalSchedule
-                ViewState("dtBeforeDowntimeOptimize") = Nothing
-            End If
+            'Delete only removes the selected rows. In particular, deleting P4/P5
+            'must not rebuild or merge the P2 segments created by an earlier Optimize.
+            'Those segments are deliberately recombined only on the next Optimize.
 
             dt = dt.DefaultView.ToTable()
             ViewState("dtGrid") = dt
@@ -13400,11 +13389,38 @@ returnnext:
         Return fallbackDuration
     End Function
 
+    Private Function GetP2MergeKey(ByVal row As DataRow) As String
+        'Use IDs when available and retain the displayed values as a safe fallback for
+        'draft rows. P2 may only merge when chamber and both tooling sides are equal.
+        Return String.Join(ChrW(31), New String() {
+            If(String.IsNullOrWhiteSpace(row("Fk_MsSteamChamber").ToString()), row("ChamberCode").ToString(), row("Fk_MsSteamChamber").ToString()),
+            If(String.IsNullOrWhiteSpace(row("Fk_MsMaleTooling").ToString()), row("ToolingMale").ToString(), row("Fk_MsMaleTooling").ToString()),
+            If(String.IsNullOrWhiteSpace(row("Fk_MsFemaleTooling").ToString()), row("ToolingFemale").ToString(), row("Fk_MsFemaleTooling").ToString())
+        })
+    End Function
+
+    Private Function GetSchedulePackageKey(ByVal row As DataRow) As String
+        Dim workOrder As String = row("WorkOrderCode").ToString().Trim()
+        If Not String.IsNullOrWhiteSpace(workOrder) Then Return "WO:" & workOrder
+        Return "SO:" & row("SalesOrderCode").ToString().Trim()
+    End Function
+
     Private Function OptimizeScheduleDeterministic(ByVal source As DataTable) As DataTable
-        Dim output As DataTable = source.Clone()
+        Dim normalizedSource As DataTable = source.Copy()
+        For Each salesOrderGroup In normalizedSource.AsEnumerable().GroupBy(Function(r) r("SalesOrderCode").ToString().Trim())
+            If String.IsNullOrWhiteSpace(salesOrderGroup.Key) Then Continue For
+            Dim knownMachine As String = salesOrderGroup.Select(Function(r) r("MC").ToString().Trim()).FirstOrDefault(Function(value) Not String.IsNullOrWhiteSpace(value))
+            If Not String.IsNullOrWhiteSpace(knownMachine) Then
+                For Each draftRow In salesOrderGroup.Where(Function(r) String.IsNullOrWhiteSpace(r("MC").ToString()))
+                    draftRow("MC") = knownMachine
+                Next
+            End If
+        Next
+
+        Dim output As DataTable = normalizedSource.Clone()
         Dim expectedQty As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
 
-        For Each machine In source.AsEnumerable().GroupBy(Function(r) r("MC").ToString())
+        For Each machine In normalizedSource.AsEnumerable().GroupBy(Function(r) r("MC").ToString())
             Dim allRows As List(Of DataRow) = machine.ToList()
             Dim downtimeRows As List(Of DataRow) = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P4" OrElse r("ProductionPlanProcess").ToString() = "P5").OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).ToList()
             Dim windows As List(Of DateTime()) = MergeDowntimeWindows(downtimeRows)
@@ -13415,7 +13431,7 @@ returnnext:
             Next
 
             Dim productionRows = allRows.Where(Function(r) r("ProductionPlanProcess").ToString() <> "P4" AndAlso r("ProductionPlanProcess").ToString() <> "P5").ToList()
-            Dim packages = productionRows.GroupBy(Function(r) r("WorkOrderCode").ToString()).OrderBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), 0, 1)).ThenBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), g.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1").Min(Function(r) CDate(r("ProdPlanStartDateTime"))), g.Min(Function(r) CDate(r("ProdPlanStartDateTime")))))
+            Dim packages = productionRows.GroupBy(Function(r) GetSchedulePackageKey(r)).OrderBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), 0, 1)).ThenBy(Function(g) If(g.Any(Function(r) r("ProductionPlanProcess").ToString() = "P1"), g.Where(Function(r) r("ProductionPlanProcess").ToString() = "P1").Min(Function(r) CDate(r("ProdPlanStartDateTime"))), g.Min(Function(r) CDate(r("ProdPlanStartDateTime")))))
 
             'P1 paling awal adalah anchor untuk mesin ini. Semua proses berikutnya
             'menggunakan satu cursor agar gap ditarik maju (pull) dan overlap
@@ -13434,14 +13450,15 @@ returnnext:
                 Next
 
                 Dim p2Rows = packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P2").ToList()
-                If p2Rows.Count > 0 Then
-                    Dim totalQty As Decimal = p2Rows.Sum(Function(r) CDec(Val(r("Quantity").ToString())))
-                    expectedQty(machine.Key & ChrW(30) & package.Key) = totalQty
-                    Dim template = p2Rows(0)
+                For Each p2Group In p2Rows.GroupBy(Function(r) GetP2MergeKey(r)).OrderBy(Function(g) g.Min(Function(r) CDate(r("ProdPlanStartDateTime"))))
+                    Dim mergeRows = p2Group.OrderBy(Function(r) CDate(r("ProdPlanStartDateTime"))).ToList()
+                    Dim totalQty As Decimal = mergeRows.Sum(Function(r) CDec(Val(r("Quantity").ToString())))
+                    expectedQty(machine.Key & ChrW(30) & package.Key & ChrW(30) & p2Group.Key) = totalQty
+                    Dim template = mergeRows(0)
                     Dim cavity As Decimal = CDec(Val(template("Cavity").ToString()))
                     Dim cycle As Decimal = CDec(Val(template("CycleTime").ToString()))
                     If cavity <= 0 OrElse cycle <= 0 Then Throw New Exception("Cavity/Cycle Time P2 tidak valid untuk WO " & package.Key)
-                    Dim cursor = If(machineCursor = DateTime.MinValue, p2Rows.Min(Function(r) CDate(r("ProdPlanStartDateTime"))), machineCursor)
+                    Dim cursor = If(machineCursor = DateTime.MinValue, mergeRows.Min(Function(r) CDate(r("ProdPlanStartDateTime"))), machineCursor)
                     Dim remaining = totalQty
                     Dim segmentNumber As Integer = 0
                     While remaining > 0
@@ -13465,7 +13482,7 @@ returnnext:
                         segmentNumber += 1
                     End While
                     machineCursor = cursor
-                End If
+                Next
 
                 For Each p3 In packageRows.Where(Function(r) r("ProductionPlanProcess").ToString() = "P3")
                     Dim duration = GetOperationDuration(p3)
@@ -13479,7 +13496,7 @@ returnnext:
 
         For Each expected In expectedQty
             Dim keyParts = expected.Key.Split(ChrW(30))
-            Dim actual = output.AsEnumerable().Where(Function(r) r("MC").ToString() = keyParts(0) AndAlso r("WorkOrderCode").ToString() = keyParts(1) AndAlso r("ProductionPlanProcess").ToString() = "P2").Sum(Function(r) CDec(Val(r("Quantity").ToString())))
+            Dim actual = output.AsEnumerable().Where(Function(r) r("MC").ToString() = keyParts(0) AndAlso GetSchedulePackageKey(r) = keyParts(1) AndAlso r("ProductionPlanProcess").ToString() = "P2" AndAlso GetP2MergeKey(r) = keyParts(2)).Sum(Function(r) CDec(Val(r("Quantity").ToString())))
             If actual <> expected.Value Then Throw New Exception(String.Format("Total quantity P2 WO {0} berubah dari {1} menjadi {2}.", keyParts(1), expected.Value, actual))
         Next
         output.DefaultView.Sort = "MC ASC, ProdPlanStartDateTime ASC, ProductionPlanProcess ASC"
