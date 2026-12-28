@@ -13857,14 +13857,6 @@ returnnext:
                     ViewState("dtBeforeDowntimeOptimize") = originalSchedule
                 End If
             End If
-            dt2 = OptimizeScheduleDeterministic(DTSource)
-            ViewState("dt") = dt2
-            ViewState("dtGrid") = dt2
-            gvData.DataSource = dt2
-            gvData.DataBind()
-            RefreshTemp()
-            Return
-
             If DTMC.Rows.Count > 0 Then
                 'looping sebanyak jumlah mesin
                 For Each McRow As DataRow In DTMC.Rows
