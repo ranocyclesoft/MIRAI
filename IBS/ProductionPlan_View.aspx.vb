@@ -8371,6 +8371,15 @@ outs:
         Try
 
             If gvData.Rows.Count > 0 Then
+                ' Validate the package before CreateWO.  CreateWO mutates the grid and may
+                ' otherwise move a standalone P4/P5 into the scheduling flow before the
+                ' missing P1 is reported.
+                errorMsg = CheckRequiredP1BeforeCreateWO()
+                If errorMsg <> "" Then
+                    MessageWarning(Me, errorMsg, "Warning!")
+                    Exit Sub
+                End If
+
                 ' cetak WO
                 CreateWO()
 
@@ -8411,13 +8420,41 @@ outs:
         End Try
     End Sub
 
+    Private Function CheckRequiredP1BeforeCreateWO() As String
+        Dim hasP1ByPackage As New Dictionary(Of String, Boolean)(StringComparer.OrdinalIgnoreCase)
+        Dim hasP4OrP5ByPackage As New Dictionary(Of String, Boolean)(StringComparer.OrdinalIgnoreCase)
+
+        For i As Integer = 0 To gvData.Rows.Count - 1
+            Dim so As String = DirectCast(gvData.Rows(i).FindControl("txtSalesOrderNoAdd"), TextBox).Text.Trim()
+            Dim machine As String = DirectCast(gvData.Rows(i).FindControl("txtMcAdd"), TextBox).Text.Trim()
+            Dim process As String = DirectCast(gvData.Rows(i).FindControl("ddlProcessAdd"), DropDownList).Text.Trim().ToUpperInvariant()
+            Dim packageKey As String = so & "|" & machine
+
+            If Not hasP1ByPackage.ContainsKey(packageKey) Then
+                hasP1ByPackage(packageKey) = False
+                hasP4OrP5ByPackage(packageKey) = False
+            End If
+
+            If process = "P1" Then hasP1ByPackage(packageKey) = True
+            If process = "P4" OrElse process = "P5" Then hasP4OrP5ByPackage(packageKey) = True
+        Next
+
+        For Each packageKey As String In hasP4OrP5ByPackage.Keys
+            If hasP4OrP5ByPackage(packageKey) AndAlso Not hasP1ByPackage(packageKey) Then
+                Return "Production process is incomplete: P1 is required before P4/P5 can be checked."
+            End If
+        Next
+
+        Return ""
+    End Function
+
     Private Sub CreateWO()
         Try
             Dim res As Boolean = False
             Dim strWOPlanCode As String
-            Dim tempWOPlanCode As String
             Dim cCounter As New ClsCounter
             Dim strCodePlanCode As String
+            Dim woByPackage As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
 
             'datatable init
             Dim dt As DataTable = New DataTable
@@ -8563,38 +8600,23 @@ outs:
                 Else
                     Throw New Exception(strErrorMessage)
                 End If
-                If String.IsNullOrEmpty(tempWOPlanCode) Then
-                    strWOPlanCode = DirectCast(gvData.Rows(i).FindControl("txtWO"), TextBox).Text
-                End If
-
-                If String.IsNullOrEmpty(strWOPlanCode) Then
-                    If ddlProcessAdd.Text = "P3" Then
-                        strWOPlanCode = DirectCast(gvData.Rows(i - 1).FindControl("txtWO"), TextBox).Text
-                    End If
-                End If
-
-                ' jika sudah ada P3 maka WO akan berbeda, 1 WO = bisa banyak SO.
-                If Not ddlProcessAdd.Text = "P4" Or Not ddlProcessAdd.Text = "P5" Then
-
-                    If String.IsNullOrWhiteSpace(strWOPlanCode) Then
-                        If cCounter.RunningNumberWO(strErrorMessage) Then
-                            strWOPlanCode = cCounter.Result
-
-                            'set counter 
-                            If cCounter.SetCounter(strErrorMessage) Then
-
-                            Else
-                                Throw New Exception(strErrorMessage)
-                            End If
-
-                            tempWOPlanCode = strWOPlanCode
-                        Else
-                            Throw New Exception(strErrorMessage)
-                        End If
-                    End If
-
+                Dim packageKey As String = txtSalesOrderNoAdd.Text.Trim() & "|" & mcx
+                Dim existingWO As String = txtWO.Text.Trim()
+                If existingWO <> "" Then
+                    strWOPlanCode = existingWO
+                    woByPackage(packageKey) = existingWO
+                ElseIf woByPackage.ContainsKey(packageKey) Then
+                    strWOPlanCode = woByPackage(packageKey)
                 Else
-                    strWOPlanCode = DirectCast(gvData.Rows(i).FindControl("txtWO"), TextBox).Text
+                    If Not cCounter.RunningNumberWO(strErrorMessage) Then
+                        Throw New Exception(strErrorMessage)
+                    End If
+
+                    strWOPlanCode = cCounter.Result
+                    If Not cCounter.SetCounter(strErrorMessage) Then
+                        Throw New Exception(strErrorMessage)
+                    End If
+                    woByPackage(packageKey) = strWOPlanCode
                 End If
 
                 Row = dt.NewRow
@@ -8661,10 +8683,6 @@ outs:
 
                 dt.Rows.Add(Row)
 
-                'Hapus Wo Code jika sudah P3
-                If ddlProcessAdd.Text = "P3" Then
-                    strWOPlanCode = ""
-                End If
             Next
 
             If dt.Rows.Count > 0 Then

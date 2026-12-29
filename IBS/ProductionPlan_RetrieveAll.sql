@@ -52,10 +52,10 @@ AS
      ,a.CycleTime
      ,a.ProdPlanStartDateTime
      ,FORMAT(a.ProdPlanStartDateTime, 'dd-MMM-yyyy') AS StartDate
-     ,FORMAT(a.ProdPlanStartDateTime, 'hh:mm:ss') AS StartTime
+     ,FORMAT(a.ProdPlanStartDateTime, 'HH:mm:ss') AS StartTime
      ,a.ProdPlanFinishDateTime
      ,FORMAT(a.ProdPlanFinishDateTime, 'dd-MMM-yyyy') AS FinishDate
-     ,FORMAT(a.ProdPlanFinishDateTime, 'hh:mm:ss') AS FinishTime
+     ,FORMAT(a.ProdPlanFinishDateTime, 'HH:mm:ss') AS FinishTime
      ,a.TotalTime
      ,a.DeliveryDate
      ,a.Remarks
